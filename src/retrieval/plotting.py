@@ -12,6 +12,7 @@ TEXT_WIDTH = 7.0
 INK = "#262626"
 MUTED = "#737373"
 GRID = "#E8E8E8"
+ACCENT = "#D55E00"
 MODEL_COLORS = {
     "timestral": "#009E73",
     "ciproto": "#0072B2",

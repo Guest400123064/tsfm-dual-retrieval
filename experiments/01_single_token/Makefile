@@ -1,0 +1,18 @@
+ROOT ?= ../..
+PY ?= $(ROOT)/.venv/bin/python
+L16 ?= ../00_copy_bands/outputs/forecasts.npz
+
+.PHONY: all clean
+
+FIGS = figs/nmse_conditions.png figs/charging.png
+
+all: outputs/sweep.json outputs/forecasts.npz $(FIGS)
+
+outputs/sweep.json outputs/forecasts.npz &: scripts/sweep.py $(L16) $(ROOT)/src/retrieval/backends.py $(ROOT)/src/retrieval/data.py $(ROOT)/src/retrieval/probe.py
+	$(PY) scripts/sweep.py --l16 $(L16) --output outputs/sweep.json
+
+$(FIGS) &: outputs/sweep.json scripts/plot.py $(ROOT)/src/retrieval/plotting.py
+	$(PY) scripts/plot.py --output-dir figs
+
+clean:
+	rm -rf outputs/* figs/*

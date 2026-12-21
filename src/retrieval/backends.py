@@ -61,3 +61,38 @@ def forecast(
         return np.concatenate(out, axis=0)
 
     raise ValueError(f"unknown model: {name}")
+
+
+def forecast_timestral_diagonal(
+    model,
+    x: np.ndarray,
+    batch: int = 16,
+    horizon: int = 32,
+) -> np.ndarray:
+    """Timestral forecast with all cross-patch value routing blocked.
+
+    Encoder tokens attend only to themselves; forecast-query tokens attend to
+    themselves and the final context token, reducing the forecast to a
+    single-patch parametric map of the last context patch.
+    """
+    import timestral.model as timestral_model
+
+    def diagonal_mask(
+        context_len: int, horizon: int, key_valid: torch.Tensor, device: torch.device
+    ) -> torch.Tensor:
+        rows = key_valid.shape[0]
+        n = context_len + horizon
+        mask = (
+            torch.eye(n, dtype=torch.bool, device=device)[None, None]
+            .expand(rows, 1, n, n)
+            .clone()
+        )
+        mask[:, :, context_len:, context_len - 1] = True
+        return mask
+
+    original = timestral_model.build_forecast_time_mask
+    timestral_model.build_forecast_time_mask = diagonal_mask  # ty: ignore[invalid-assignment]
+    try:
+        return forecast("timestral", model, x, batch=batch, horizon=horizon)
+    finally:
+        timestral_model.build_forecast_time_mask = original
