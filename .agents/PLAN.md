@@ -19,13 +19,19 @@
   pre-registered 0.8.
 - Experiment 02 (`experiments/02_double_dissociation/`) complete: the double
   dissociation replicates on all three constructions. Timestral fails K=1
-  (median NMSE 0.62 smooth / 1.00 white / 1.82 walk, severity tracking match
-  to a parametric prior) but copies unseen motifs at ≤0.005 from K=2 on —
-  including white noise, ruling out lookup of pretraining-like shapes.
-  ci-proto is best at K=1 (0.03–0.10) and degrades monotonically with K
-  (0.75–0.99 at K=32), fastest on flat spectra — consistent with memory
-  crowding. Caveat: context length grows with K (intrinsic confound);
-  ci-proto degrades earlier (K=2–4) than the plan expected.
+  (0.62 smooth / 1.00 white / 1.11 walk-detrended; three distinct fallback
+  modes — attenuated copy / near-zero / constant level) but copies unseen
+  motifs at ≤0.005 from K=2 on. ci-proto is best at K=1 and degrades
+  monotonically with K (amplitude collapse, not waveform blur). Controls:
+  fixed-96-patch K sweep (white) shows the K trend is not a long-context
+  artifact; K=1 cycle-count sweep shows Timestral's K=1 failure is NOT
+  length-invariant for smooth/walk (qualifies the strict zero-IDF reading,
+  consistent with exp01's normalization leak). walk construction fixed to
+  genuine linear detrending after audit. ci-proto internally pads contexts
+  to power-of-two patch counts (documented in README caveats).
+- Clean-context audits of exp01/exp02 done (two independent read-only
+  subagents); exp01 README wording softened per audit (R² criterion 9/15,
+  normalization leak in diag mask, no Timestral length sweep).
 - Exp 5 assets ready: `src/retrieval/model.py` (toy attn NoPE/RoPE + complex
   SSM, shared everything else), notched pretraining samplers in `data.py`.
 - Exp 6 draft plan at `experiments/06_alignment_backfire/README.md` (no code).
