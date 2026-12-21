@@ -15,7 +15,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
-from retrieval import backends, motifs  # noqa: E402
+from retrieval import backends, checkpoint, motifs  # noqa: E402
 
 K_GRID = (1, 2, 4, 8, 16, 32)
 N_SEEDS = 64
@@ -69,6 +69,7 @@ def main(argv=None) -> int:
     }
     predictions = {}
     loaded = {}
+    cache = args.output.parent / "cells"
     for kind in motifs.CONSTRUCTIONS:
         output["constructions"][kind] = {}
         for k in K_GRID:
@@ -84,8 +85,12 @@ def main(argv=None) -> int:
                     print(f"loading {name}", flush=True)
                     loaded[name] = backends.load_model(name, x.shape[1], args.batch)
                 started = time.time()
-                prediction = backends.forecast(
-                    name, loaded[name], x, batch=args.batch, horizon=HORIZON
+                prediction = checkpoint.cached_array(
+                    cache,
+                    f"{name}_{kind}_K{k}",
+                    lambda name=name, x=x, m=loaded[name]: backends.forecast(
+                        name, m, x, batch=args.batch, horizon=HORIZON
+                    ),
                 )
                 entry[name] = cell(nmse(prediction, y))
                 predictions[f"{name}_{kind}_K{k}"] = prediction
@@ -96,7 +101,7 @@ def main(argv=None) -> int:
                 )
             output["constructions"][kind][f"K{k}"] = entry
 
-    for name in loaded:
+    for name in list(loaded):
         del loaded[name]
         gc.collect()
 

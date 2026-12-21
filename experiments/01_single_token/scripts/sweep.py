@@ -15,7 +15,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
-from retrieval import backends, data, probe  # noqa: E402
+from retrieval import backends, checkpoint, data, probe  # noqa: E402
 
 BANDS = np.round(np.arange(0.25, 15.01, 0.25), 2)
 PHASES = data.phase_grid()
@@ -79,32 +79,45 @@ def main(argv=None) -> int:
     l16 = np.load(args.l16)
     if not np.allclose(l16["bands"], BANDS):
         raise ValueError(f"band grid mismatch in {args.l16}")
+    cache = args.output.parent / "cells"
 
     conditions: dict[str, dict[str, np.ndarray]] = {"timestral": {}, "ciproto": {}}
     started = time.time()
 
-    model = backends.load_model("timestral", 512, args.batch)
+    timestral = backends.load_model("timestral", 512, args.batch)
     x, _ = contexts(1)
-    conditions["timestral"]["L1"] = backends.forecast(
-        "timestral", model, x, batch=args.batch, horizon=HORIZON
+    conditions["timestral"]["L1"] = checkpoint.cached_array(
+        cache,
+        "timestral_L1",
+        lambda m=timestral: backends.forecast(
+            "timestral", m, x, batch=args.batch, horizon=HORIZON
+        ),
     )
     print(f"timestral L1 done ({time.time() - started:.1f}s)", flush=True)
     x16, _ = contexts(16)
-    conditions["timestral"]["diag"] = backends.forecast_timestral_diagonal(
-        model, x16, batch=args.batch, horizon=HORIZON
+    conditions["timestral"]["diag"] = checkpoint.cached_array(
+        cache,
+        "timestral_diag",
+        lambda m=timestral: backends.forecast_timestral_diagonal(
+            m, x16, batch=args.batch, horizon=HORIZON
+        ),
     )
     print(f"timestral diag done ({time.time() - started:.1f}s)", flush=True)
-    del model
+    del timestral
     gc.collect()
 
-    model = backends.load_model("ciproto", 512, args.batch)
+    ciproto = backends.load_model("ciproto", 512, args.batch)
     for n_patches in L_GRID[:-1]:
         x, _ = contexts(n_patches)
-        conditions["ciproto"][f"L{n_patches}"] = backends.forecast(
-            "ciproto", model, x, batch=args.batch, horizon=HORIZON
+        conditions["ciproto"][f"L{n_patches}"] = checkpoint.cached_array(
+            cache,
+            f"ciproto_L{n_patches}",
+            lambda x=x, m=ciproto: backends.forecast(
+                "ciproto", m, x, batch=args.batch, horizon=HORIZON
+            ),
         )
         print(f"ciproto L{n_patches} done ({time.time() - started:.1f}s)", flush=True)
-    del model
+    del ciproto
     gc.collect()
 
     conditions["timestral"]["L16"] = np.asarray(l16["timestral"])

@@ -216,3 +216,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Incremental sweep checkpoints (intermediate cache, merged into outputs/*.npz)
+experiments/*/outputs/cells/
