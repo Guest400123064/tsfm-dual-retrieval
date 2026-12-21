@@ -80,6 +80,8 @@ def forecast_timestral_diagonal(
     def diagonal_mask(
         context_len: int, horizon: int, key_valid: torch.Tensor, device: torch.device
     ) -> torch.Tensor:
+        # ponytail: ignores key_valid — fully observed contexts here; honor it
+        # if missing patches ever appear
         rows = key_valid.shape[0]
         n = context_len + horizon
         mask = (

@@ -31,7 +31,11 @@ def motif(kind: str, rng: np.random.Generator, n: int = PATCH) -> np.ndarray:
         spec[1:7] = coef
         return _normalize(np.fft.irfft(spec, n))
     if kind == "walk":
-        return _normalize(np.cumsum(rng.standard_normal(n)))
+        x = np.cumsum(rng.standard_normal(n))
+        t = np.arange(n, dtype=float)
+        t = t - t.mean()
+        x = x - (x @ t) / (t @ t) * t
+        return _normalize(x)
     if kind == "white":
         return _normalize(rng.standard_normal(n))
     raise ValueError(f"unknown construction: {kind}")

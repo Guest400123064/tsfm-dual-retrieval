@@ -17,6 +17,9 @@ def cached_array(
     Each completed cell is written immediately (via a tmp file + rename), so
     an interrupted sweep resumes with every finished cell intact.
     """
+    # ponytail: keys on name only, no code/config hash — delete affected cells
+    # manually when generators or backends change (version keying if stale
+    # reuse ever bites)
     path = cache_dir / f"{name}.npz"
     if path.exists():
         with np.load(path) as cached:

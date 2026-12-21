@@ -92,6 +92,59 @@ def examples_figure(sweep: dict, forecasts: Path, path: Path) -> None:
     plotting.save_figure(fig, path)
 
 
+def controls_figure(controls: dict, path: Path) -> None:
+    fig, axes = plt.subplots(1, 2, figsize=(plotting.TEXT_WIDTH, 2.3))
+    ax = axes[0]
+    fixed = controls["fixed_length"]
+    ks = [int(label[1:]) for label in fixed]
+    for name in ("timestral", "ciproto"):
+        med = [fixed[f"K{k}"][name]["nmse_median"] for k in ks]
+        q25 = [fixed[f"K{k}"][name]["nmse_q25"] for k in ks]
+        q75 = [fixed[f"K{k}"][name]["nmse_q75"] for k in ks]
+        color = plotting.MODEL_COLORS[name]
+        ax.plot(
+            ks,
+            med,
+            color=color,
+            linestyle=plotting.MODEL_LINESTYLES[name],
+            label=plotting.MODEL_LABELS[name],
+        )
+        ax.fill_between(ks, q25, q75, color=color, alpha=0.15, linewidth=0)
+    ax.set_xscale("log", base=2)
+    ax.set_yscale("log")
+    ax.set_xticks(ks)
+    ax.set_xticklabels([str(k) for k in ks])
+    ax.set_xlabel("cycle length $K$ (motifs)")
+    ax.set_ylabel("NMSE (median, IQR)")
+    ax.set_title("A: fixed 96-patch context (white)", fontsize=8)
+    ax.legend(loc="lower left")
+
+    ax = axes[1]
+    cycles = controls["k1_cycles"]
+    n_cycles = sorted({int(label.rsplit("_C", 1)[1]) for label in cycles})
+    for kind in ("smooth", "walk", "white"):
+        for name in ("timestral", "ciproto"):
+            med = [cycles[f"{kind}_C{c}"][name]["nmse_median"] for c in n_cycles]
+            ax.plot(
+                n_cycles,
+                med,
+                color=plotting.MODEL_COLORS[name],
+                linestyle=plotting.MODEL_LINESTYLES[name],
+                marker="." if kind == "walk" else None,
+                alpha={"smooth": 1.0, "walk": 0.6, "white": 0.35}[kind],
+                label=f"{plotting.MODEL_LABELS[name]} {kind}",
+            )
+    ax.set_xscale("log", base=2)
+    ax.set_yscale("log")
+    ax.set_xticks(n_cycles)
+    ax.set_xticklabels([str(c) for c in n_cycles])
+    ax.set_xlabel("cycle count ($K = 1$)")
+    ax.set_title("B: zero-IDF vs context length", fontsize=8)
+    ax.legend(loc="upper right", fontsize=6)
+    fig.tight_layout()
+    plotting.save_figure(fig, path)
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
@@ -100,6 +153,9 @@ def main(argv=None) -> int:
     parser.add_argument(
         "--forecasts", type=Path, default=HERE.parent / "outputs/forecasts.npz"
     )
+    parser.add_argument(
+        "--controls", type=Path, default=HERE.parent / "outputs/controls.json"
+    )
     parser.add_argument("--output-dir", type=Path, default=HERE.parent / "figs")
     args = parser.parse_args(argv)
 
@@ -107,6 +163,10 @@ def main(argv=None) -> int:
     plotting.apply_style()
     dissociation_figure(sweep, args.output_dir / "dissociation.png")
     examples_figure(sweep, args.forecasts, args.output_dir / "examples.png")
+    if args.controls.exists():
+        controls_figure(
+            json.loads(args.controls.read_text()), args.output_dir / "controls.png"
+        )
     return 0
 
 

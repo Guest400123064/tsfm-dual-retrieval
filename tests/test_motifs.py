@@ -34,6 +34,15 @@ def test_persistence_exact_only_at_k1():
     assert not np.allclose(motifs.persistence(context), target, atol=1e-3)
 
 
+def test_walk_is_detrended():
+    rng = np.random.default_rng(1)
+    t = np.arange(32, dtype=float)
+    t = t - t.mean()
+    for _ in range(20):
+        m = motifs.motif("walk", rng)
+        assert abs(m @ t) / (t @ t) < 1e-10
+
+
 def test_sequence_seed_stable():
     _, a = motifs.cycle_sequence("white", k=2, seed=motifs.sequence_seed("white", 2, 5))
     _, b = motifs.cycle_sequence("white", k=2, seed=motifs.sequence_seed("white", 2, 5))
