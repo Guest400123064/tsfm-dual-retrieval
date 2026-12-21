@@ -12,6 +12,7 @@ dependencies = [
     "chronos-forecasting",
     "huggingface-hub>=2.2.0",
     "timestral @ git+https://github.com/mistralai/timestral.git",
+    "continuousintelligence>=0.3.0",
 ]
 
 [dependency-groups]

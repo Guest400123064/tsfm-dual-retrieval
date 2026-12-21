@@ -8,8 +8,14 @@
   package `__init__.py`.
 - Master plan: [`docs/README.md`](../docs/README.md) (four-act storyline, hypotheses
   H1–H3, Experiments 1–6).
-- Models for inference: TimesFM 2.5, Timestral, Chronos-Bolt. `ci-proto` (Mamba-3)
-  comparisons are part of the plan but not yet wired in.
+- Models for inference: TimesFM 2.5, Timestral, Chronos-Bolt, `ci-proto`
+  (Mamba-3; installed via PyPI package `continuousintelligence`, import as
+  `import continuousintelligence as ci`, weights load from HF
+  `ContinuousIntelligence/ci-proto`).
+- Hardware: local GPU is a GTX 1070 with driver 572.70 — too old for the installed
+  torch cu13x builds, so all inference runs on CPU (`torch.cuda.is_available()`
+  is False). ci-proto uses its portable `torch` backend here; the fused `mamba3`
+  backend needs Ampere+.
 
 ## Next
 
