@@ -16,17 +16,19 @@ def test_shapes_and_patchify():
 
 
 def test_attention_value_simplex_short_circuit():
-    # Proposition 1 as a structural property: with identical patches, a causal
-    # RoPE attention model is invariant to context length at every position,
-    # for any weights (RoPE touches only q/k; values stay position-invariant).
-    torch.manual_seed(0)
-    m = model.build("attn", num_layers=2)
-    patch = torch.randn(1, PATCH)
-    outs = [m(patch.repeat(1, n)) for n in (1, 2, 4, 8)]
-    reference = outs[0][0, -1]
-    for out in outs[1:]:
-        assert torch.allclose(out[0, -1], reference, atol=1e-5)
-        assert torch.allclose(out[0], out[0, :1].expand_as(out[0]), atol=1e-5)
+    # Proposition 1 as a structural property: with identical patches, causal
+    # attention is invariant to context length at every position, for any
+    # weights. Under NoPE even the logits are position-invariant; under RoPE
+    # the logits vary but the value simplex still collapses the output.
+    for pos in ("none", "rope"):
+        torch.manual_seed(0)
+        m = model.build("attn", num_layers=2, pos=pos)
+        patch = torch.randn(1, PATCH)
+        outs = [m(patch.repeat(1, n)) for n in (1, 2, 4, 8)]
+        reference = outs[0][0, -1]
+        for out in outs[1:]:
+            assert torch.allclose(out[0, -1], reference, atol=1e-5)
+            assert torch.allclose(out[0], out[0, :1].expand_as(out[0]), atol=1e-5)
 
 
 def test_ssm_charges_with_context_length():

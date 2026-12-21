@@ -1,10 +1,11 @@
 """Toy forecasters for controlled pretraining (Experiment 5).
 
-Two backbones share every component except the temporal mixer: ``attn`` uses
-causal RoPE self-attention, ``ssm`` a complex diagonal linear recurrence. Both
-use the same patch embedding, pre-norm residual blocks with SwiGLU MLPs, and a
-linear patch head, so the temporal mixing mechanism is the only architectural
-variable.
+Two causal decoder backbones share every component except the temporal mixer:
+``attn`` uses causal self-attention (NoPE by default; ``pos="rope"`` is kept
+as an ablation matching production TSFMs), ``ssm`` a complex diagonal linear
+recurrence. Both use the same patch embedding, pre-norm residual blocks with
+SwiGLU MLPs, and a linear patch head, so the temporal mixing mechanism is the
+only architectural variable.
 """
 
 from __future__ import annotations
@@ -40,21 +41,38 @@ class PatchEmbedding(nn.Module):
         return z + self.ff(self.norm(z))
 
 
-class CausalRoPEAttention(nn.Module):
-    def __init__(self, dim: int, num_heads: int, rope_base: float = 10000.0) -> None:
+class CausalAttention(nn.Module):
+    """Causal multi-head self-attention, NoPE by default.
+
+    ``pos="rope"`` applies rotary embeddings to q/k only (values stay
+    position-invariant, so Proposition 1's value-simplex argument holds in
+    both variants; under NoPE even the logits are position-invariant).
+    """
+
+    def __init__(
+        self,
+        dim: int,
+        num_heads: int,
+        pos: str = "none",
+        rope_base: float = 10000.0,
+    ) -> None:
         super().__init__()
+        if pos not in ("none", "rope"):
+            raise ValueError(f"unknown positional encoding: {pos}")
         if dim % num_heads:
             raise ValueError("dim must be divisible by num_heads")
+        self.pos = pos
         self.num_heads = num_heads
         self.head_dim = dim // num_heads
         self.qkv = nn.Linear(dim, 3 * dim, bias=False)
         self.out = nn.Linear(dim, dim, bias=False)
-        half = self.head_dim // 2
-        self.register_buffer(
-            "inv_freq",
-            1.0 / (rope_base ** (torch.arange(half).float() / half)),
-            persistent=False,
-        )
+        if pos == "rope":
+            half = self.head_dim // 2
+            self.register_buffer(
+                "inv_freq",
+                1.0 / (rope_base ** (torch.arange(half).float() / half)),
+                persistent=False,
+            )
 
     def _rope(self, x: torch.Tensor) -> torch.Tensor:
         # x: (B, L, H, Dh)
@@ -69,8 +87,11 @@ class CausalRoPEAttention(nn.Module):
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         b, n, d = x.shape
         q, k, v = self.qkv(x).chunk(3, dim=-1)
-        q = self._rope(q.view(b, n, self.num_heads, self.head_dim))
-        k = self._rope(k.view(b, n, self.num_heads, self.head_dim))
+        q = q.view(b, n, self.num_heads, self.head_dim)
+        k = k.view(b, n, self.num_heads, self.head_dim)
+        if self.pos == "rope":
+            q = self._rope(q)
+            k = self._rope(k)
         v = v.view(b, n, self.num_heads, self.head_dim)
         out = F.scaled_dot_product_attention(
             q.transpose(1, 2), k.transpose(1, 2), v.transpose(1, 2), is_causal=True
@@ -135,12 +156,13 @@ class ToyForecaster(nn.Module):
         hidden_size: int = 128,
         num_layers: int = 2,
         num_heads: int = 4,
+        pos: str = "none",
     ) -> None:
         super().__init__()
         self.patch_size = patch_size
         self.encoder = PatchEmbedding(patch_size, hidden_size)
         mixers = {
-            "attn": lambda: CausalRoPEAttention(hidden_size, num_heads),
+            "attn": lambda: CausalAttention(hidden_size, num_heads, pos=pos),
             "ssm": lambda: ComplexLinearSSM(hidden_size),
         }
         if mixer not in mixers:
