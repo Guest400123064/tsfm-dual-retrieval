@@ -44,8 +44,8 @@ def conditions_figure(sweep: dict, path: Path) -> None:
         ax.set_title(plotting.MODEL_LABELS[name], fontsize=8)
     axes[0].set_ylabel("NMSE")
     handles, labels = axes[0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="upper center", ncols=3, bbox_to_anchor=(0.5, 1.06))
-    fig.tight_layout(rect=(0, 0, 1, 0.93))
+    fig.legend(handles, labels, loc="upper center", ncols=3, bbox_to_anchor=(0.5, 1.02))
+    fig.tight_layout(rect=(0, 0, 1, 0.88))
     plotting.save_figure(fig, path)
 
 

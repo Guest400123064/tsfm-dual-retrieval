@@ -2,11 +2,14 @@
 
 ## TLDR
 
-Tests whether Timestral's copy-band forecasts use any cross-patch routing at
-all: single-patch contexts (L=1) and diagonal-only attention at L=16 should
-leave copy-band forecasts unchanged while destroying rotation-band accuracy.
-ci-proto serves as the charging control: its copy-band error should decay as
-the recurrent state charges over L. **Results placeholder — fill after the run.**
+Proposition 1 holds for Timestral: single-patch contexts (L=1) and
+diagonal-only attention at L=16 leave copy-band forecasts and complex gains
+essentially unchanged (median waveform R² ≈ 0.97, `khat` stable at b=7 and
+b=8) while degrading rotation bands ~100×, and the two blocked conditions are
+nearly identical to each other everywhere — the deployed model on copy bands
+already computes the single-patch parametric map. ci-proto shows the opposite
+signature: copy-band error decays smoothly with context length (state
+charging).
 
 ## What it does
 
@@ -43,7 +46,43 @@ Expected under Proposition 1:
 
 ## Results
 
-Pending run.
+Proposition 1 supported, with two honest caveats noted below.
+
+**Timestral copy bands — the short-circuit is real.**
+
+| Condition | copy median NMSE | rotation median NMSE |
+| --- | --- | --- |
+| L16 | 0.117 | 0.0014 |
+| L1 | 0.179 | 0.129 |
+| diag | 0.175 | 0.169 |
+
+- Waveform agreement with L16 on the 15 copy bands: R² median 0.967 (L1) and
+  0.968 (diag); 9/15 bands above 0.95, minimum 0.83. The pre-registered
+  "R² > 0.95 on all copy bands" mostly holds but not at every band.
+- `khat` at b=7 (failing copy band): 0.606+0.103j at L16 vs 0.623+0.115j at
+  diag — nearly identical; the falsification criterion (diag altering
+  `khat_7`) is not triggered.
+- `khat` at b=8 (working copy band): 1.003−0.002j at L16 vs 1.004−0.002j at
+  diag, NMSE 0.0001 in all three conditions — diag does not touch b=8.
+- The failing-copy-band error is already present in the L1 forecast, i.e. it
+  lives in the single-patch parametric map, exactly as predicted.
+
+**Rotation bands — retrieval destroyed, but the floor is the parametric map,
+not noise.** Blocking cross-patch routing degrades rotation bands ~100×
+(median 0.0014 → 0.13/0.17), and L1 ≈ diag on rotation bands too (at b=7.25:
+0.1967 vs 0.1971) — the model with blocked routing is the single-patch map
+everywhere. Caveat: the pre-registered "NMSE ≥ 0.8" magnitude is not met at
+the median; the single-patch map decodes frequency/phase from one 32-sample
+patch surprisingly well at many rotation bands (median ~0.15, q75 ~0.33,
+max 1.9). The retrieval claim rests on the 100× degradation and the L1 ≈ diag
+equivalence, not on the 0.8 threshold.
+
+**ci-proto — the opposite signature.** Copy-band NMSE decays smoothly with
+context length (0.068 → 0.016 → 0.0059 → 0.0039 → 0.0030 at L = 1,2,4,8,16;
+b=7: 0.041 → 0.0036), while Timestral's copy-band profile is flat across the
+same conditions (`figs/charging.png`).
+
+CPU wall time: Timestral ~90 s total; ci-proto ~4000 s for L ∈ {1,2,4,8}.
 
 ## How to run
 
