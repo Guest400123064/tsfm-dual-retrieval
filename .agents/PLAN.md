@@ -4,8 +4,13 @@
 
 - Repo setup done: `pyproject.toml`, `uv.lock`, `.venv`, `.pre-commit-config.yaml`,
   `.gitignore`, `.agents/AGENTS.md`.
-- Experiments not started: `experiments/` is empty, `src/retrieval/` has only the
-  package `__init__.py`.
+- Experiment 00 (`experiments/00_copy_bands/`) complete: Timestral vs ci-proto
+  pure-tone copy-band probe (60 bands × 16 phases, natural continuation).
+  Copy paradox replicates on Timestral (integer-band notches, worst b=15 at
+  NMSE 0.98); ci-proto shows no copy-band notch. Results in the experiment
+  README.
+- Shared code: `src/retrieval/` has `data.py` (pure-tone generator),
+  `backends.py` (Timestral + ci-proto loaders), `plotting.py` (AAAI style).
 - Master plan: [`docs/README.md`](../docs/README.md) (four-act storyline, hypotheses
   H1–H3, Experiments 1–6).
 - Models for inference: TimesFM 2.5, Timestral, Chronos-Bolt, `ci-proto`
