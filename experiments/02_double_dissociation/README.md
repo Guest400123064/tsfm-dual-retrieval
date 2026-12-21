@@ -8,7 +8,12 @@ gives the context positive discriminability, while ci-proto (linear SSM) should
 pass K=1 via steady-state integration but degrade as K grows and arbitrary
 transitions crowd its fixed-dimensional state. Three motif constructions
 (smooth / walk / white) check that the pattern is not an artifact of
-pretraining-spectrum resemblance. **Results placeholder — fill after the run.**
+pretraining-spectrum resemblance. **Result: the double dissociation
+replicates on all three constructions.** Timestral fails K=1 (median NMSE
+0.62–1.82) but copies unseen motifs near-exactly from K=2 on (≤0.005
+everywhere, including white noise); ci-proto is best at K=1 (0.03–0.10) and
+degrades monotonically with K (up to 0.75–0.99 at K=32), fastest on
+flat-spectrum motifs.
 
 ## What it does
 
@@ -41,7 +46,53 @@ Expected outcomes (falsification in parentheses):
 
 ## Results
 
-Pending run.
+Median patch NMSE over 64 seeds (IQR in `outputs/sweep.json`); `oracle_nn` is
+0 everywhere (task solvable by retrieval), `persistence` is 0 only at K=1.
+
+| construction | model | K=1 | K=2 | K=4 | K=8 | K=16 | K=32 |
+|---|---|---|---|---|---|---|---|
+| smooth | timestral | **0.620** | 0.002 | 0.002 | 0.003 | 0.004 | 0.005 |
+| smooth | ciproto | 0.028 | 0.150 | 0.243 | 0.558 | 0.817 | 0.987 |
+| walk | timestral | **1.820** | 0.001 | 0.001 | 0.001 | 0.002 | 0.002 |
+| walk | ciproto | 0.051 | 0.052 | 0.084 | 0.187 | 0.488 | 0.747 |
+| white | timestral | **1.001** | 0.004 | 0.003 | 0.003 | 0.004 | 0.004 |
+| white | ciproto | 0.097 | 0.321 | 0.542 | 0.753 | 0.944 | 0.990 |
+
+- **Timestral side (H1).** K=1 fails as predicted, and the failure severity
+  tracks how well each construction matches a parametric pretraining prior:
+  smooth (band-limited, closest to plausible data) 0.62 < white 1.00 < walk
+  1.82 (red noise — Timestral actively anti-predicts, NMSE > 1, i.e. worse
+  than predicting the mean; the IQR [1.14, 2.73] does not cross 1). From K=2
+  on, Timestral copies all motifs to ≤0.005 NMSE — including white-noise
+  motifs that cannot resemble anything in pretraining. The K=1 failure is
+  therefore not a generic copy deficit and not table lookup of similar
+  shapes; it is specific to the zero-discriminability (zero-IDF) context, as
+  Prop. 1 predicts.
+- **ci-proto side (H2).** Best at K=1 and degrades monotonically with K on
+  all constructions, reaching ~1.0 (chance) at K=32 on smooth/white. The
+  degradation rate ranks walk < smooth < white, consistent with effective-rank
+  / memory-crowding: flatter spectra inject energy into more state modes per
+  distinct token, crowding the fixed-dimensional state sooner.
+- **Crossing.** The two curves cross between K=1 and K=2 in every
+  construction, with non-overlapping IQRs at K=1 (e.g. white: Timestral
+  [0.993, 1.020] vs ci-proto [0.069, 0.135]).
+
+Caveats:
+
+![dissociation](figs/dissociation.png)
+
+![examples](figs/examples.png)
+
+Caveats:
+
+- Context length grows with K (3K patches) — an intrinsic confound of the
+  fixed-cycle-count design. ci-proto's degradation could in principle be a
+  long-context effect rather than crowding by the number of distinct tokens;
+  separating the two needs a fixed-L / varying-K variant.
+- ci-proto already degrades noticeably at K=2–4 on smooth/white, earlier and
+  steeper than the "degrades only at large K" expectation in the plan. The
+  qualitative dissociation holds, but the SSM's usable motif capacity at this
+  scale looks small.
 
 ## How to run
 

@@ -17,9 +17,15 @@
   rotation bands; ci-proto shows smooth charging decay with L. Caveat:
   rotation-band floor is the parametric map (~0.15 median), not the
   pre-registered 0.8.
-- Experiment 02 scaffolded (`experiments/02_double_dissociation/`): random OOV
-  motif cycles, 3 constructions × K ∈ {1..32} × 64 seeds, oracle/persistence
-  baselines; ready to run.
+- Experiment 02 (`experiments/02_double_dissociation/`) complete: the double
+  dissociation replicates on all three constructions. Timestral fails K=1
+  (median NMSE 0.62 smooth / 1.00 white / 1.82 walk, severity tracking match
+  to a parametric prior) but copies unseen motifs at ≤0.005 from K=2 on —
+  including white noise, ruling out lookup of pretraining-like shapes.
+  ci-proto is best at K=1 (0.03–0.10) and degrades monotonically with K
+  (0.75–0.99 at K=32), fastest on flat spectra — consistent with memory
+  crowding. Caveat: context length grows with K (intrinsic confound);
+  ci-proto degrades earlier (K=2–4) than the plan expected.
 - Exp 5 assets ready: `src/retrieval/model.py` (toy attn NoPE/RoPE + complex
   SSM, shared everything else), notched pretraining samplers in `data.py`.
 - Exp 6 draft plan at `experiments/06_alignment_backfire/README.md` (no code).
@@ -37,6 +43,6 @@
 
 ## Next
 
-- Pick the first experiment from `docs/README.md` (Experiment 1 appears first) and
-  scaffold `experiments/<NN>_<slug>/` following the layout in
-  [`AGENTS.md`](./AGENTS.md).
+- Clean-context audit of exp 01 + 02 (separate read-only subagents), then
+  proceed to Experiment 3 (slow-rotation cliff) / 4 (multi-tone) /
+  5 (toy models) per `docs/README.md`.
