@@ -74,8 +74,15 @@ not noise.** Blocking cross-patch routing degrades rotation bands ~100×
 everywhere. Caveat: the pre-registered "NMSE ≥ 0.8" magnitude is not met at
 the median; the single-patch map decodes frequency/phase from one 32-sample
 patch surprisingly well at many rotation bands (median ~0.15, q75 ~0.33,
-max 1.9). The retrieval claim rests on the 100× degradation and the L1 ≈ diag
-equivalence, not on the 0.8 threshold.
+max 1.9). This high parametric floor is consistent with Timestral's declared
+large-scale synthetic pretraining densely populating its waveform vocabulary
+across frequencies — which makes the persistent integer-band copy notches
+(b=5,6,7,10,…, κ̂_7 ≈ 0.6) more, not less, informative: even a densely
+covered parametric dictionary inherits spectral-power and SNR-shrinkage
+miscalibration exactly where the zero-IDF short-circuit forces the model to
+rely on it. The retrieval claim rests on the 100× degradation and the L1 ≈
+diag equivalence, not on the 0.8 threshold; Experiment 5 tests the causal
+version with a fully controlled, uniform-minus-notch synthetic corpus.
 
 **ci-proto — the opposite signature.** Copy-band NMSE decays smoothly with
 context length (0.068 → 0.016 → 0.0059 → 0.0039 → 0.0030 at L = 1,2,4,8,16;
