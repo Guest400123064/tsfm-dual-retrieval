@@ -6,9 +6,11 @@ Tests H1's lexical-retrieval prediction against Level-2 "Spectral BM25":
 superpose two individually easy tones whose composite patch sequence repeats
 only every LCM(M1, M2) patches. Under whole-patch lexical matching,
 attention TSFMs should stay elevated until L = LCM + 1 where the parametric
-fallback is poor; convergence at L ≪ LCM in every arm instead supports
-frequency-subspace matching. **Full sweep written, not run yet** (generator
-and oracle smoke passed).
+fallback is poor. **Result: falsified in all four arms** — both models are
+flat from L = 4 with no step at LCM + 1, extending Experiment 03's
+parametric-resolution finding to two-tone superpositions. The retrieval
+recall boundary is instead tested where no parametric shortcut exists:
+Experiment 03's random-motif arm.
 
 ## What it does
 
@@ -43,9 +45,30 @@ sanity.
 
 ## Results
 
-Pending run. Smoke early signal (2 phases only, `invA`): Timestral already at
-NMSE 0.003 at L = 8 < LCM — if this holds across phases/arms, the experiment
-falsifies whole-patch lexical matching for these bands.
+**The LCM cliff does not exist — full falsification in all four arms.** Both
+models are flat from L = 4 with no step at L = LCM + 1 anywhere:
+
+| arm | LCM | Timestral L=4 → L=25 | ci-proto L=4 → L=25 |
+|---|---|---|---|
+| invA | 15 | 0.007 → 0.001 | 0.014 → 0.002 |
+| invB | 20 | 0.007 → 0.001 | 0.020 → 0.003 |
+| oovA | 15 | 0.017 → 0.002 | 0.023 → 0.009 |
+| oovB | 20 | 0.016 → 0.004 | 0.049 → 0.012 |
+
+`oracle_ls` is ~1e-15 everywhere, so the task is identifiable from L = 4.
+The oov arms sit mildly above the inv arms (up to ~5× at small L) but decay
+smoothly with L and show no LCM-locked structure — whole-patch lexical
+matching is refuted for two-tone superpositions as well, consistent with
+Experiment 03's finding that Timestral resolves tones parametrically from
+two patches. One design note, recorded honestly: the oov arms' components
+(7+1/M₁, 6+1/M₂) are fractional bands, which Experiment 03 showed are
+covered by the parametric 2-token map — so these arms did not actually
+remove the parametric shortcut. A true "fallback-poor, retrieval-forced"
+setting requires non-tonal targets; that is Experiment 03's motif arm
+(`../03_recall_cliff/outputs/motif_sweep.json`), where the target patch
+exists only in a previous cycle.
+
+![cliff](figs/cliff.png)
 
 ## How to run
 
