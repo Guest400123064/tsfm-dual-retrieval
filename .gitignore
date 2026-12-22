@@ -219,3 +219,6 @@ __marimo__/
 
 # Incremental sweep checkpoints (intermediate cache, merged into outputs/*.npz)
 experiments/*/outputs/cells/
+
+# Raw experiment data (downloaded, never committed)
+experiments/*/data/

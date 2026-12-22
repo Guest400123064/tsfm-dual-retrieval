@@ -34,7 +34,8 @@
   normalization leak in diag mask, no Timestral length sweep).
 - Exp 5 assets ready: `src/retrieval/model.py` (toy attn NoPE/RoPE + complex
   SSM, shared everything else), notched pretraining samplers in `data.py`.
-- Exp 6 draft plan at `experiments/06_alignment_backfire/README.md` (no code).
+- Exp 6 draft plan at `experiments/06_alignment_backfire/README.md`; data
+  fetched (5 MIT-BIH sinus records + 3 NAB series, git-ignored `data/`).
 - Sweeps use `src/retrieval/checkpoint.py` for incremental per-cell caching.
 - Master plan: [`docs/README.md`](../docs/README.md) (four-act storyline, hypotheses
   H1–H3, Experiments 1–6).

@@ -46,8 +46,21 @@ characterize the jitter threshold σ_jitter below which backfire activates
 
 Not run.
 
+## Data
+
+Fetched by `make data` into the git-ignored `data/` (9.7 MB):
+
+- `data/mitdb/`: five clean sinus-rhythm MIT-BIH records (100, 103, 112, 115,
+  121) via `wfdb` from PhysioNet — 30 min each at 360 Hz with `.atr` beat
+  annotations; median RR spans 256–359 samples (0.71–1.00 s). Note aligning
+  one beat to 32 samples implies an effective rate of ~32–45 Hz, so the
+  alignment study must check QRS harmonic content survives the resampling.
+- `data/nab/`: three NAB event-count series (`ec2_cpu_utilization_5f5533`,
+  `ec2_network_in_257a54`, `occupancy_t4013`; ~2.5–4k rows each) from the
+  numenta/NAB GitHub repo. Dominant lag via autocorrelation peak, decided at
+  Stage 2.
+
 ## How to run
 
-Not runnable yet. Raw data stays out of git (ignored `data/` path or outside
-the repo); MIT-BIH via the `wfdb` package or manual PhysioNet download —
-decide when Stage 2 starts.
+`make data` fetches the raw data (network required, one-off). No analysis
+targets yet.
