@@ -49,9 +49,13 @@ Completed, audited, reproducible experiments (`P=32`, `horizon=32`, CPU):
   deadlocked through 50% `iid`, per-row `rand(1.0)` dithering cuts `repK1`
   55× / `b=15` 63×) + `Chronos-2` (bidirectional + `reg_token` positive
   control: `K=1..32` 0.002–0.003, exact `L=M+1` cliff).
-- **Exp 07** (`experiments/07_controlled_pretraining/`, Must-Do 2 **RUNNING**):
-  4-mixer × 2-notch × 2-seed (`8000` steps) running on local GTX 1070 via
-  `.venv-gpu` (`torch==2.5.1+cu121`).
+- **Exp 07** (`experiments/07_controlled_pretraining/`, Must-Do 2 **DONE**):
+  4-mixer × 2-notch × 2-seed (`8000` steps, GTX 1070) reproduces zero-confound
+  double dissociation (`rope` `K=1: 0.83/0.92 → K=8: 0.026/0.028` vs `ssm`
+  `K=1: 0.019–0.021 → K=8: 0.34/0.40`), causal notch relocation (`b=7.0: 1.266`
+  → `b=8.0: 1.084`), and zero-data cures (`rope_bos` cuts `K=1` 330–380× and
+  `b=7.0` 29×; `hybrid` cuts `b=8.0` 22×, wins `K=8` at `0.005–0.007`, and
+  uniquely extrapolates to 3× training length `K=16` at `0.095–0.150`).
 - **Exp 08** (`experiments/08_real_world_and_gated_dither/`, Must-Do 3 **DONE**):
   real MIT-BIH ECG beat-aligned `s=32` explodes `TimesFM 3.0` **50×**
   (`0.0213 → 1.0652`, R-peak `0.95 → 0.48`), rescued 21× by gated `rand`
@@ -62,9 +66,9 @@ Completed, audited, reproducible experiments (`P=32`, `horizon=32`, CPU):
 
 ## Next
 
-1. Wait for `Exp 07` GPU run (`bash-edi6qzrm`) to finish → inspect figure,
-   fill `07_controlled_pretraining/README.md`, update `docs/README.md`, commit
-   & push.
-2. Optional: Circle Map ceiling (`Optional`) and `h2oai/timeh2o-v1` once HF
-   gated access is approved.
-3. Walkthrough of all experiments & `docs/AUDIT_AND_DECISION_LOG.md` with user.
+All three Must-Do paper closers (`Exp 06`, `Exp 07`, `Exp 08`) are complete.
+
+1. Walkthrough of all experiments (`Exp 00–08`) & `docs/AUDIT_AND_DECISION_LOG.md`
+   with user (and optional clean-context audit of `Exp 06–08`).
+2. Optional: `h2oai/timeh2o-v1` (once HF gated access is granted on the local
+   account) and Circle Map ceiling.

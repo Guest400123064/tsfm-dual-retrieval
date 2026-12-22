@@ -149,14 +149,17 @@ walkthrough reference before final paper drafting.
 - **Gap caught in 2000-step GPU smoke test (`motif_ks=(1,2,4,8)`):** Including
   `K=1` white-noise cycles in the training mixture taught even bare `2L-RoPE` a
   single-patch identity shortcut (`K=1 = 0.0395`), leaking onto OOV `K=1`.
-- **Fix:** Restricted training motifs to `motif_ks=(2, 4, 8)` so `K=1` white
-  noise has zero direct single-patch identity supervision while continuous tones
-  still cover all other integer copy bands (`b ≠ 7`). Verified in 4000-step
-  smoke: `2L-RoPE` gives `b=7.0: 1.284`, `K=1: 0.873 → K=2: 0.006`, while
-  `2L-Hybrid` on the exact same data gives `b=7.0: 0.041` (31× lower) and
-  `K=1: 0.005` (170× lower). Provisioned isolated `.venv-gpu`
-  (`torch==2.5.1+cu121`, `sm_61` support) so Must-Do 2 runs on the local GTX
-  1070 without disturbing `ci-proto`'s locked main `.venv`.
+- **Final 8000-step × 2-seed outcome & honest caveat:** All 16 runs confirm
+  exact zero-confound double dissociation (`2L-RoPE` `K=1: 0.83/0.92 → K=8:
+  0.026/0.028` vs `2L-SSM` `K=1: 0.019–0.021 → K=8: 0.34/0.40`), causal notch
+  relocation (`b=7.0: 1.266 → 0.0015`, `b=8.0: 0.0013 → 1.084`), and zero-data
+  cures (`2L-RoPE+<BOS>` cuts `K=1` 330–380× and `b=7.0` 29×; `2L-Hybrid` cuts
+  `b=8.0` 22×, wins `K=8` at `0.0046–0.0070`, and uniquely extrapolates to 3×
+  training length `K=16` at `0.095–0.150`). Caveat logged explicitly: in this
+  small 2-layer `D=128` model, OOV rotation bands (`b=7.25`/`8.25`) also stay
+  elevated for `2L-RoPE` (`1.24`/`1.39`) due to limited encoder spectral
+  generalization, so we do not claim `<0.01` rotation generalization at 2L
+  scale.
 
 ## 8. Exp 08 Real-World ECG & Denoising Backfire — Two Design Catches
 

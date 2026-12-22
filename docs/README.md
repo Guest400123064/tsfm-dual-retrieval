@@ -6,7 +6,7 @@
 > 2. **Complex Linear SSM (`ci-proto` / Mamba-3)** bypasses `K = 1` deadlock via unnormalized steady-state charging, but without addressable KV memory its fixed-dimensional recurrence suffers monotonic forecast amplitude collapse toward zero as arbitrary cycle period `K` grows.
 > 3. **Critique of the current data/compute paradigm:** The community's "periodic unit-test blind spots" are consistent with a **routing-layer symmetry deadlock**, not a missing-representation failure. Three lines of training-free, scale-normalized `DC (+1/-1)` parity-carrier dithering (approximately reversible under 0.90–0.99 measured pass-through gain) cut collapse NMSE by 62–313× on frozen weights — exposing how much synthetic-data scaling and fine-tuning merely subsidizes an architectural blind spot.
 
-*Scope: all numbers below are reproduced from `experiments/00`–`06` and `08` across four contemporary 2025–2026 flagships (`Timestral-209M`, `TimesFM 3.0`, `Chronos-2`, `ci-proto`). Controlled 4-mixer GPU pretraining (`experiments/07_controlled_pretraining/`, Must-Do 2) is currently running on the local GTX 1070.*
+*Scope: all numbers below are reproduced from `experiments/00`–`08` across four contemporary 2025–2026 flagships (`Timestral-209M`, `TimesFM 3.0`, `Chronos-2`, `ci-proto`) plus a 4-mixer controlled 2-layer GPU pretraining suite (`Exp 07`).*
 
 ---
 
@@ -83,6 +83,11 @@ Injecting scale-normalized `p'_k = p_k + (-1)^k ε·std(x)` into frozen Timestra
    - **Distortion-free denoising backfire (`pulse_comb_s32`):** Attenuating additive noise (`σ: 0.30 → 0.15 → 0.05 → 0.00`) makes bare `Timestral` **123× worse** (`0.0084 → 1.0324`) while gated `DC` improves monotonically to **`0.0082`** (126× gain); `TimesFM 3.0` drops monotonically to **`0.0338`** vs bare `1.0324`.
    - **Multi-patch horizons (`H = 32..128`) & zero regression:** 10–107× gains persist through 4 full patches (`H = 128`: `repK1` Timestral `0.998 → 0.0093`, TimesFM 3.0 `1.051 → 0.0463`; real ECG TimesFM 3.0 `1.071 → 0.1019`), with **0.0% trigger rate (`max_abs_diff = 0.0`)** on 24 real NAB windows and 16 `AR(1)` windows.
    - Artifacts: [`08_real_world_and_gated_dither/figs/real_world_and_gating.png`](../experiments/08_real_world_and_gated_dither/figs/real_world_and_gating.png).
+3. **Zero-confound 2-layer controlled pretraining (`experiments/07_controlled_pretraining/`):**
+   - Holding patch encoder (`P=32`, GLU), MLP, optimizer, and notched tone + random-motif corpus (`motif_ks=(2,4,8)`) strictly identical across four 2-layer mixers (`8000` steps × 2 seeds on GTX 1070):
+     - **Double dissociation reproduced from scratch:** `2L-RoPE` deadlocks on unseen `K=1` (`0.829 / 0.920`) and copies `K=8` (`0.026 / 0.028`); `2L-SSM` passes `K=1` (`0.019–0.021`, **40–48× lower**) and degrades **14×** on `K=8` (`0.342 / 0.399`).
+     - **Zero-data architectural cure:** Carving `notch7` vs `notch8` moves `2L-RoPE`'s copy-band spike on command (`b=7.0: 1.266 → 0.0015`; `b=8.0: 0.0013 → 1.084`). Adding 1 `<BOS>` token (`2L-RoPE + <BOS>`) cuts `K=1` **330–380×** (`0.0024–0.0025`) and slashes carved copy notches **4–29×** (`b=7.0: 0.043`, `b=8.0: 0.258`). `2L-Hybrid` (1L SSM + 1L RoPE) cures `K=1` (`0.0036–0.0039`), cuts `b=8.0` **22×** (`0.050`), wins `K=8` (`0.0046–0.0070`), and is the *only* mixer extrapolating to 3× training context length `K=16` (`0.095 / 0.150` vs `1.25–1.58`).
+   - Artifacts: [`07_controlled_pretraining/figs/controlled_pretraining.png`](../experiments/07_controlled_pretraining/figs/controlled_pretraining.png), [`07_controlled_pretraining/README.md`](../experiments/07_controlled_pretraining/README.md).
 
 ---
 
@@ -99,11 +104,11 @@ Injecting scale-normalized `p'_k = p_k + (-1)^k ε·std(x)` into frozen Timestra
 
 ---
 
-## 4. Next Must-Do Experiments
+## 4. Status & Remaining Optional Items
 
-1. **Must-Do 1 — Multi-model replication (`TimesFM 3.0` + `Chronos-2`)** — **DONE** (`experiments/06_multimodel_replication/`). Optional add-on: `h2oai/timeh2o-v1` once gated repo access is granted on HuggingFace.
-2. **Must-Do 2 — 2-layer controlled pretraining & symmetry-breaking architecture ablation (`experiments/07_controlled_pretraining/`, GTX 1070 `.venv-gpu`)** — **RUNNING IN BACKGROUND** (`STEPS=8000`, `SEEDS=0 1`, `rope` / `ssm` / `rope_bos` / `hybrid` × `notch7` / `notch8`).
-3. **Must-Do 3 — Real-world quasi-periodic ECG alignment / denoising backfire & similarity-gated dithering** — **DONE** (`experiments/08_real_world_and_gated_dither/`).
+1. **Must-Do 1 — Multi-model replication (`TimesFM 3.0` + `Chronos-2`)** — **DONE** (`experiments/06_multimodel_replication/`). Optional add-on: `h2oai/timeh2o-v1` once gated repo access is enabled on the local HF account.
+2. **Must-Do 2 — 2-layer controlled pretraining & symmetry-breaking architecture ablation (`rope`, `ssm`, `rope_bos`, `hybrid` × `notch7`/`notch8`)** — **DONE** (`experiments/07_controlled_pretraining/`).
+3. **Must-Do 3 — Real-world clinical ECG alignment / distortion-free denoising backfire & similarity-gated dithering (`H=32..128`, NAB/`AR(1)` zero-regression)** — **DONE** (`experiments/08_real_world_and_gated_dither/`).
 4. **Optional / Scoped diagnostics.** (a) Iso-spectral Circle Map nonlinear phase-modulation ceiling across all four models; (b) fixed-statistics `L = 1` vs `L = 16` verification of Timestral's causal `asinh` leak and `ci-proto`'s `Exp 03a` `b8`-vs-`b7` short-`L` asymmetry.
 
 *Detailed log of gaps found and fixes applied across every experiment: [`docs/AUDIT_AND_DECISION_LOG.md`](./AUDIT_AND_DECISION_LOG.md).*

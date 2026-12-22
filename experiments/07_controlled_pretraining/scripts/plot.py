@@ -49,12 +49,12 @@ def main() -> None:
                 label=label,
             )
         ax.set_yscale("log")
-        ax.set_ylim(2e-4, 2.0)
+        ax.set_ylim(2e-4, 2.5)
         ax.set_xlabel("Frequency band $b$ (cycles/patch)")
         ax.set_ylabel("Median NMSE")
         ax.set_title(title)
-        if arm == "notch7":
-            ax.legend(loc="lower left", fontsize=5.6)
+        if arm == "notch8":
+            ax.legend(loc="upper left", fontsize=5.3)
 
     # Panel C: OOV white motif cycles K=1..16 (averaged across notch7)
     ax = axes[2]
@@ -66,10 +66,10 @@ def main() -> None:
     ax.set_yscale("log")
     ax.set_xticks(ks)
     ax.set_xticklabels([str(k) for k in ks])
-    ax.set_ylim(5e-4, 2.0)
+    ax.set_ylim(5e-4, 2.5)
     ax.set_xlabel("OOV white motif period $K$")
     ax.set_ylabel("Median NMSE")
-    ax.set_title("C. OOV motif copy ($K=1..16$)")
+    ax.set_title("C. OOV motifs ($K=1$–$16$)")
 
     save_figure(fig, args.output)
 

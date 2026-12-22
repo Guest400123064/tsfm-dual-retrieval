@@ -18,7 +18,7 @@ evidence tables, ruled-out alternative explanations, and roadmap.
 | [`experiments/04_lcm_cliff/`](experiments/04_lcm_cliff/README.md) | Diag A: two-tone `L=4 ≪ LCM` refutation of literal patch-only parroting |
 | [`experiments/05_cold_start_basin_and_dither/`](experiments/05_cold_start_basin_and_dither/README.md) | Claims 2 & 3 + Diag D/E: harmonic contagion, cold-start basin width, reversible `DC (+1/-1)` carrier dithering |
 | [`experiments/06_multimodel_replication/`](experiments/06_multimodel_replication/README.md) | Must-Do 1: `TimesFM 3.0` (`R²=1.000`, 5–10× wider basin) & `Chronos-2` (bidirectional + `reg_token` positive control) |
-| [`experiments/07_controlled_pretraining/`](experiments/07_controlled_pretraining/README.md) | Must-Do 2: 4-mixer controlled 2-layer GPU pretraining (`2L-RoPE`, `2L-SSM`, `2L-RoPE+<BOS>`, `2L-Hybrid`) *(running on GTX 1070)* |
+| [`experiments/07_controlled_pretraining/`](experiments/07_controlled_pretraining/README.md) | Must-Do 2: 4-mixer controlled 2-layer GPU pretraining (`2L-RoPE`, `2L-SSM`, `2L-RoPE+<BOS>`, `2L-Hybrid`) |
 | [`experiments/08_real_world_and_gated_dither/`](experiments/08_real_world_and_gated_dither/README.md) | Must-Do 3: real MIT-BIH ECG `s=32` backfire, distortion-free denoising backfire, multi-patch `H=32..128`, NAB/`AR(1)` zero-regression |
 
 See also [`docs/AUDIT_AND_DECISION_LOG.md`](docs/AUDIT_AND_DECISION_LOG.md) for the complete log of gaps caught and fixes applied.
