@@ -33,7 +33,14 @@
   subagents); exp01 README wording softened per audit (R² criterion 9/15,
   normalization leak in diag mask, no Timestral length sweep).
 - Exp 5 assets ready: `src/retrieval/model.py` (toy attn NoPE/RoPE + complex
-  SSM, shared everything else), notched pretraining samplers in `data.py`.
+  SSM + alternating `alt`, shared everything else), notched pretraining
+  samplers in `data.py`, mixture corpus in `corpus.py`; `05_toy_pretraining`
+  has smoke/pretrain/evaluate scripts (micro-run verified, full runs pending).
+- Exp 4 full sweep written (`04_lcm_cliff/scripts/sweep.py`): 4 arms crossing
+  in-vocab vs OOV base bands × LCM 15/20, oracle_ls reference, not run yet.
+- Exp 6 scripts written (not run): `alignment.py` (adjacent-cosine trigger +
+  fixed α=30/32 wrapper + beat warp), `synthetic.py` (jittered comb, s grid),
+  `ecg.py` (global + per-beat alignment).
 - Exp 6 draft plan at `experiments/06_alignment_backfire/README.md`; data
   fetched (5 MIT-BIH sinus records + 3 NAB series, git-ignored `data/`).
 - Sweeps use `src/retrieval/checkpoint.py` for incremental per-cell caching.

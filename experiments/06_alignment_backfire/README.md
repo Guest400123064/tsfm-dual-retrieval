@@ -12,30 +12,29 @@ training-free de-alignment wrapper removes the distortion.
 
 ## What it does (planned)
 
-**Stage 1 — synthetic chain (no data dependency).** Quasi-periodic synthetic
-signal (harmonic comb + jittered cycle lengths). Resample the dominant cycle
-to `s ∈ {28, 30, 32, 34, 36}` samples; at `s = 32` all harmonics sit on
-integer copy bands. Evaluate Timestral (and later TimesFM 2.5) NMSE and
-waveform fidelity versus `s`, then apply the de-alignment wrapper.
+**Stage 1 — synthetic chain (`scripts/synthetic.py`, written, not run).**
+Jittered harmonic comb (period 320 + 8 harmonics, 1% cycle-length jitter).
+Resample the dominant cycle to `s ∈ {28, 30, 32, 34, 36}` samples; at `s = 32`
+all harmonics sit on integer copy bands. Timestral NMSE vs `s`, with and
+without the de-alignment wrapper (`src/retrieval/alignment.py`).
 
-**Stage 2 — real data.**
+**Stage 2 — real data (`scripts/ecg.py`, written, not run).**
 
-- ECG: MIT-BIH records. Use the shipped beat annotations (median RR interval)
-  as the dominant period — ground truth, no estimator confound. Two alignment
-  levels:
+- ECG: MIT-BIH records (fetched, see Data). Two alignment levels:
   - *global*: single resample factor `s / median_RR`, preserves natural
     beat-to-beat jitter;
   - *per-beat*: warp every beat to exactly 32 samples — maximal token
     identity, the cleanest backfire scenario.
-- Event-stream counts: public server/network metric series (NAB / Yahoo S5
-  candidates); dominant lag via autocorrelation peak. Global alignment only.
+- Event-stream counts: NAB series fetched; analysis script not written yet
+  (dominant lag via autocorrelation peak).
 
-**De-alignment wrapper (training-free, ~5 lines).** Trigger: adjacent-patch
-cosine similarity indicates near-identical tokens (low continuous IDF). Action:
-resample context by fixed α = 30/32 (shifts all integer harmonics into
-rotation bands), run the frozen TSFM, resample the forecast back by 32/30.
-The factor is fixed — the wrapper deliberately avoids per-signal period
-estimation.
+**De-alignment wrapper (training-free, implemented in
+`src/retrieval/alignment.py`).** Trigger: cosine similarity between the last
+two adjacent patches ≥ 0.999 (near-identical tokens, low continuous IDF;
+adjacency so healthy rotation bands do not fire). Action: resample context by
+fixed α = 30/32 (shifts all integer harmonics into rotation bands), run the
+frozen TSFM, resample the forecast back by 32/30. The factor is fixed — the
+wrapper deliberately avoids per-signal period estimation.
 
 **Falsification criterion.** If natural cycle jitter already supplies enough
 cross-patch phase diversity at `s = 32` to prevent the short-circuit,

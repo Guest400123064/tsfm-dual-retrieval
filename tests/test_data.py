@@ -22,3 +22,14 @@ def test_natural_continuation_matches_full_tone():
         rows = slice(i * len(phases), (i + 1) * len(phases))
         np.testing.assert_allclose(x[rows], full[:, :context], atol=1e-6)
         np.testing.assert_allclose(y[rows], full[:, context:], atol=1e-6)
+
+
+def test_multitone_composite_patch_period_is_lcm():
+    bands = [2 + 1 / 3, 3 + 1 / 5]
+    phases = np.array([[0.3, 1.1]])
+    x, _ = data.multitone_contexts(bands, phases, context=32 * 30)
+    patches = x.reshape(1, 30, 32)
+    for t in range(15):
+        assert np.allclose(patches[:, t], patches[:, t + 15], atol=1e-5)
+    for lag in (1, 3, 5):
+        assert not np.allclose(patches[:, :-lag], patches[:, lag:], atol=1e-5)

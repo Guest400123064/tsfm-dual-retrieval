@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 import numpy as np
 
 from retrieval.data import PATCH
@@ -32,6 +34,35 @@ def project(x: np.ndarray, b: float, k: int = PATCH) -> complex:
         raise ValueError("x must be 1-D")
     coef = np.linalg.lstsq(band_basis(x.size, b, k), x, rcond=None)[0]
     return complex(coef[0], -coef[1])
+
+
+def ls_continuation(
+    x: np.ndarray, bands: Sequence[float], horizon: int = PATCH
+) -> np.ndarray:
+    """Least-squares continuation of rows of ``x`` at known ``bands``.
+
+    Fits cos/sin pairs per band on the context samples and extrapolates
+    ``horizon`` samples; exact for exact sums of those tones.
+    """
+    x = np.asarray(x, dtype=float)
+    if x.ndim != 2:
+        raise ValueError("x must be (N, T)")
+    fit = np.concatenate([band_basis(x.shape[1], b) for b in bands], axis=1)
+    t_pred = x.shape[1] + np.arange(horizon)
+    pred = np.concatenate(
+        [
+            np.column_stack(
+                [
+                    np.cos(2 * np.pi * b * t_pred / PATCH),
+                    np.sin(2 * np.pi * b * t_pred / PATCH),
+                ]
+            )
+            for b in bands
+        ],
+        axis=1,
+    )
+    coef, *_ = np.linalg.lstsq(fit, x.T, rcond=None)
+    return (pred @ coef).T
 
 
 def khat(y_hat: np.ndarray, y: np.ndarray, b: float, k: int = PATCH) -> complex:

@@ -165,11 +165,18 @@ class ToyForecaster(nn.Module):
             "attn": lambda: CausalAttention(hidden_size, num_heads, pos=pos),
             "ssm": lambda: ComplexLinearSSM(hidden_size),
         }
-        if mixer not in mixers:
+        if mixer == "alt":
+            factories = [
+                mixers["attn"] if i % 2 == 0 else mixers["ssm"]
+                for i in range(num_layers)
+            ]
+        elif mixer in mixers:
+            factories = [mixers[mixer]] * num_layers
+        else:
             raise ValueError(f"unknown mixer: {mixer}")
         self.mixer = mixer
         self.blocks = nn.ModuleList(
-            Block(mixers[mixer](), hidden_size) for _ in range(num_layers)
+            Block(factory(), hidden_size) for factory in factories
         )
         self.head = nn.Linear(hidden_size, patch_size)
 

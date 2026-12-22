@@ -54,3 +54,14 @@ def test_gradients_flow_to_mixer_parameters():
         else:
             assert params["theta"].grad is not None
             assert params["log_rho"].grad is not None
+
+
+def test_alt_mixer_alternates():
+    m = model.build("alt", num_layers=4)
+    kinds = [type(m.blocks[i].mixer).__name__ for i in range(4)]
+    assert kinds == [
+        "CausalAttention",
+        "ComplexLinearSSM",
+        "CausalAttention",
+        "ComplexLinearSSM",
+    ]
