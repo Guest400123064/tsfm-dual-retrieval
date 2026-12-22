@@ -36,15 +36,22 @@
   SSM + alternating `alt`, shared everything else), notched pretraining
   samplers in `data.py`, mixture corpus in `corpus.py`; `05_toy_pretraining`
   has smoke/pretrain/evaluate scripts (micro-run verified, full runs pending).
-- Experiment 03 (`experiments/03_recall_cliff/`) complete: the recall cliff
-  does NOT exist — falsification criterion met. Timestral extrapolates both
-  arms (b7/b8 + 1/M) to NMSE ~0.005–0.01 already at L=2 for all M, no step
-  at L=M+1, no arm contrast → pure-tone continuation is parametric
-  (frequency-complete from 2 patches), not n-gram retrieval. ci-proto shows
-  smooth charging with an unexplained b8-vs-b7 asymmetry at short L (up to
-  ~18×). Implication: exp04 LCM cliff likely only in oov arms.
-- Exp 4 full sweep written (`04_lcm_cliff/scripts/sweep.py`): 4 arms crossing
-  in-vocab vs OOV base bands × LCM 15/20, oracle_ls reference, not run yet.
+- Experiment 03 (`experiments/03_recall_cliff/`) complete (both arms):
+  - Tone arm ($b=\{7,8\}+1/M$): recall cliff falsified — Timestral hits
+    NMSE ~0.005–0.01 already at L=2 for all M, no step at L=M+1, no arm
+    contrast → pure tones use a 2-token parametric map. ci-proto charges
+    smoothly with an unexplained b8-vs-b7 asymmetry at short L (up to ~18×).
+  - Motif arm (white M-patch cycles, M∈{6,8,10,12}, 32 paired seeds): exact
+    L=M+1 recall cliff in Timestral across all M — sits at 1.000 through L=M
+    (discriminator cell: target R_1 present, query R_M has 0 observed
+    successors → content-based 1-gram successor matching, ruling out
+    positional cyclic copy) and drops 13–25× in one step at L=M+1
+    (0.039–0.077; 0.023–0.029 by L=M+2). ci-proto stays at 0.98–1.00 for
+    M≥8 (0.81 at M=6, L=12).
+- Experiment 04 (`experiments/04_lcm_cliff/`) complete: LCM cliff falsified
+  across all four arms (invA/invB/oovA/oovB, LCM 15/20; flat from L=4;
+  oov components were fractional so still inside the 2-token parametric map;
+  retrieval boundary moved to exp03 motif arm).
 - Exp 6 scripts written (not run): `alignment.py` (adjacent-cosine trigger +
   fixed α=30/32 wrapper + beat warp), `synthetic.py` (jittered comb, s grid),
   `ecg.py` (global + per-beat alignment).

@@ -2,19 +2,22 @@
 
 ## TLDR
 
-Tests H1's recall-cliff prediction: on a pure tone rotating slowly across
-patches ($b = 7 + 1/M$, patch sequence repeats every $M$ patches), attention
-TSFMs should stay at high error while $L \le M$ and drop in a step at
-$L = M + 1$. **Result: the cliff does not exist — the experiment's own
-falsification criterion fires.** Timestral extrapolates both arms to NMSE
-≈ 0.005–0.01 already at $L = 2$ (64 samples, >14 full tone cycles), at every
-$M \in \{6, 8, 10, 12\}$; the b7/b8 arm contrast is empty. ci-proto shows
-smooth charging instead, converging by $L \approx 8$–$16$, with no step at
-$L = M + 1$ either. Pure-tone continuation in Timestral is therefore not
-limited by patch n-gram retrieval recall — consistent with Experiment 01's
-finding that its parametric map decodes frequency/phase well on rotation
-bands — which makes the integer-band copy failure *more* paradoxical, not
-less.
+Tests H1's recall-cliff prediction across two arms:
+
+- **Tone arm** ($b = \{7, 8\} + 1/M$): **the cliff does not exist** —
+  Timestral extrapolates both arms to NMSE ≈ 0.005–0.01 already at $L = 2$
+  for every $M \in \{6, 8, 10, 12\}$ with no arm contrast, while ci-proto
+  charges smoothly. Pure-tone continuation is parametric (frequency-complete
+  at $L = 2$) and never needs patch retrieval.
+- **Motif arm** (white $M$-patch cycles, no parametric continuation): **the
+  exact $L = M + 1$ recall cliff appears in Timestral** across all
+  $M \in \{6, 8, 10, 12\}$. Timestral sits at NMSE = 1.000 through $L = M$
+  (the discriminator cell where target $R_1$ is in context but query $R_M$
+  has no observed successor) and drops 13–25× in a single step at
+  $L = M + 1$ (0.039–0.077; 0.023–0.029 by $L = M + 2$), confirming
+  content-based 1-gram successor matching (induction head) rather than
+  positional cyclic copy. ci-proto stays near 0.98–1.00 across $M \ge 8$
+  (0.81 at $M = 6, L = 12$).
 
 ## What it does
 
@@ -41,7 +44,7 @@ Caveats inherited from experiments 01/02: Timestral's causal per-patch
 normalization varies with $L$ (part of the deployed-model phenomenon);
 ci-proto internally pads contexts to a power-of-two patch count.
 
-**Motif arm (`scripts/motif_sweep.py`, written, not run).** Same recall-cliff
+**Motif arm (`scripts/motif_sweep.py`).** Same recall-cliff
 question with random white motifs — a DGP with no parametric continuation,
 forcing retrieval. Context = first $L$ patches of a white K-motif cycle
 ($K = M \in \{6, 8, 10, 12\}$), target = patch $L+1$, motifs paired across
@@ -54,6 +57,8 @@ recall. `oracle_nn` draws the reference boundary. Experiment 02's K=1 row
 is the zero-IDF reference arm (never recovers).
 
 ## Results
+
+### Tone arm
 
 Median NMSE over 16 phases; `oracle_ls` ≈ 1e-15 everywhere.
 
@@ -82,11 +87,38 @@ than interpreted here.
 
 ![cliff](figs/cliff.png)
 
-Implication for Experiment 04: with Timestral resolving tones parametrically
-from $L = 2$, any LCM cliff in the `inv` arms is unlikely (consistent with
-the 04 smoke's early signal); a cliff, if it exists at all, should survive
-only in the `oov` arms where the parametric fallback is poor and retrieval
-becomes necessary.
+### Motif arm
+
+Median NMSE over 32 paired white-motif seeds; `oracle_nn` is ~2.0 for
+$L \le M$ and 0.0 for $L \ge M + 1$.
+
+| $M$ | Timestral $L=M$ | Timestral $L=M+1$ (IQR) | Timestral $L=M+2$ | Timestral $L=M+6$ | ci-proto $L=M+1$ | ci-proto $L=M+6$ |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 6 | 1.0001 | 0.0495 [0.034, 0.147] | 0.0249 | 0.0076 | 0.9846 | 0.8110 |
+| 8 | 0.9999 | 0.0434 [0.032, 0.118] | 0.0226 | 0.0152 | 0.9959 | 0.9796 |
+| 10 | 1.0002 | 0.0394 [0.036, 0.089] | 0.0266 | 0.0181 | 1.0003 | 0.9895 |
+| 12 | 0.9997 | 0.0774 [0.054, 0.261] | 0.0288 | 0.0263 | 0.9975 | 0.9807 |
+
+- **Discriminator cell $L = M$:** Timestral outputs near-zero (NMSE = 1.000)
+  at every $M$, matching `oracle_nn`'s exact boundary. Target $R_1$ is already
+  present at position 1, so positional cyclic copy is ruled out; Timestral's
+  retrieval is content-based 1-gram successor matching.
+- **Step cliff at $L = M + 1$:** one extra patch supplies the first
+  $R_1 \to R_2$ transition and drops median NMSE 13–25× in a single step
+  (a handful of seeds still miss at $L = M + 1$, giving wide upper quartiles;
+  all seeds lock in by $L = M + 2$ at 0.023–0.029, and $M = 6, L = 12$ drops
+  further to 0.0076 on the second full repeat).
+- **ci-proto:** stays at 0.98–1.00 through $L = M + 6$ for $M \in \{8, 10, 12\}$
+  and only begins to move at $M = 6, L = 12$ (0.811), consistent with
+  Experiment 02's fixed-state capacity degradation.
+- **Joint reading with the tone arm and Experiment 02:** Timestral routes
+  periodic tones through a 2-token parametric map (no retrieval needed),
+  uses an exact 1-gram induction head for arbitrary OOV waveforms at
+  $K \ge 2$ (cliff at $L = M + 1$), and breaks specifically at $K = 1$
+  because zero-IDF collapses softmax attention back to the single-token
+  parametric map.
+
+![cliff_motif](figs/cliff_motif.png)
 
 ## How to run
 
@@ -94,4 +126,5 @@ becomes necessary.
 make
 ```
 
-Artifacts: `outputs/sweep.json`, `figs/cliff.png`.
+Artifacts: `outputs/sweep.json`, `outputs/motif_sweep.json`, `figs/cliff.png`,
+`figs/cliff_motif.png`.
