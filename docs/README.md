@@ -6,7 +6,7 @@
 > 2. **Complex Linear SSM (`ci-proto` / Mamba-3)** bypasses `K = 1` deadlock via unnormalized steady-state charging, but without addressable KV memory its fixed-dimensional recurrence suffers monotonic forecast amplitude collapse toward zero as arbitrary cycle period `K` grows.
 > 3. **Critique of the current data/compute paradigm:** The community's "periodic unit-test blind spots" are consistent with a **routing-layer symmetry deadlock**, not a missing-representation failure. Three lines of training-free, scale-normalized `DC (+1/-1)` parity-carrier dithering (approximately reversible under 0.90–0.99 measured pass-through gain) cut collapse NMSE by 62–313× on frozen weights — exposing how much synthetic-data scaling and fine-tuning merely subsidizes an architectural blind spot.
 
-*Scope: all numbers below are reproduced from `experiments/00`–`05` (`P = 32`, `horizon = 32`, CPU median forecasts). Experiments `00`–`04` compare `Timestral-209M` and `ci-proto`; Experiment `05` probes `Timestral-209M` specifically. Multi-model replication (`TimesFM 3.0`, `Chronos-2`, `TimeH2O-v1`) is next in Section 4.*
+*Scope: all numbers below are reproduced from `experiments/00`–`06` and `08` across four contemporary 2025–2026 flagships (`Timestral-209M`, `TimesFM 3.0`, `Chronos-2`, `ci-proto`). Controlled 4-mixer GPU pretraining (`experiments/07_controlled_pretraining/`, Must-Do 2) is currently running on the local GTX 1070.*
 
 ---
 
@@ -72,6 +72,18 @@ Injecting scale-normalized `p'_k = p_k + (-1)^k ε·std(x)` into frozen Timestra
 
 - Artifacts: [`05_cold_start_basin_and_dither/figs/carrier_dither.png`](../experiments/05_cold_start_basin_and_dither/figs/carrier_dither.png), [`05_cold_start_basin_and_dither/README.md`](../experiments/05_cold_start_basin_and_dither/README.md).
 
+### Family-Level Replication & Real-World Stress Tests (`Exp 06` & `Exp 08`)
+
+1. **4-model replication (`experiments/06_multimodel_replication/`):**
+   - **`TimesFM 3.0` (`google/timesfm-3.0-pytorch`, 2026-08, `P=32`, 20L causal RoPE, no value anchor):** Proposition 1 holds **exact to 10+ decimals on 15/15 copy bands** (`R²_min = 0.999999999989`, `L16 == L1 == diag == 0.5138`, 8/15 copy bands > 0.5; rotation bands collapse **142–145×** to `0.491–0.503`). Double dissociation replicates across all three OOV motif families (`K=1: 1.04–1.40 → K=2..32: 0.008–0.020`), `L = M` stays at `1.000` before multi-patch confirmation (`0.045–0.056` by `L = M + 4`), orthogonal `b4` contagion is **18–25×**, and its cold-start basin is **5–10× wider** than Timestral (still deadlocked at 50% `iid` noise, `1.019`). Per-row zero-mean `rand` parity dithering (`eps/std = 1.0`, pass-through gain `0.920–0.994`) cuts `repK1` **55×** (`1.0806 → 0.0197`), `b=15` **63×** (`1.7062 → 0.0269`), and `0.7·b4+0.3·b15` **8×** (`0.1814 → 0.0223`).
+   - **`Chronos-2` (`amazon/chronos-2`, `P=16`, bidirectional T5 + RoPE + `reg_token`):** Positive architectural control — immune to `K=1` deadlock (`K=1..32: 0.0019–0.0032`) while retaining the exact `L = M + 1` 1-gram cliff (`L=M: 1.000–1.002 → L=M+1: 0.0062–0.0674`). Ablation shows zeroing `context_time_enc` alone leaves `K=1` intact (`0.0023 → 0.0025`), whereas masking `reg_token` degrades both `K=1` (`0.196`) and `K=2` (`0.133`).
+   - Artifacts: [`06_multimodel_replication/figs/multimodel_dissociation.png`](../experiments/06_multimodel_replication/figs/multimodel_dissociation.png), [`06_multimodel_replication/figs/timesfm3_basin_dither.png`](../experiments/06_multimodel_replication/figs/timesfm3_basin_dither.png).
+2. **Real clinical MIT-BIH ECG backfire, denoising backfire & multi-horizon gating (`experiments/08_real_world_and_gated_dither/`):**
+   - **Real ECG `s = 32` backfire (20 sinus windows, 5 patients):** Beat-aligning to `s ∈ {28, 30, 34, 36}` yields `0.021–0.046` (`TimesFM 3.0`, R-peak `0.94–0.95`) and `0.012–0.026` (`Timestral`); aligning the exact same heartbeats to `s = 32` causes `TimesFM 3.0` to explode **50×** to **`1.0652`** (R-peak crushed to `0.48`) and `Timestral` to jump 2.6× (`0.0320`). Similarity-gated dithering (`threshold = 0.85`) fires only at `s = 32`, restoring `TimesFM 3.0` **21×** to **`0.0510`** (R-peak `0.91`) and `Timestral` **2×** to **`0.0161`**.
+   - **Distortion-free denoising backfire (`pulse_comb_s32`):** Attenuating additive noise (`σ: 0.30 → 0.15 → 0.05 → 0.00`) makes bare `Timestral` **123× worse** (`0.0084 → 1.0324`) while gated `DC` improves monotonically to **`0.0082`** (126× gain); `TimesFM 3.0` drops monotonically to **`0.0338`** vs bare `1.0324`.
+   - **Multi-patch horizons (`H = 32..128`) & zero regression:** 10–107× gains persist through 4 full patches (`H = 128`: `repK1` Timestral `0.998 → 0.0093`, TimesFM 3.0 `1.051 → 0.0463`; real ECG TimesFM 3.0 `1.071 → 0.1019`), with **0.0% trigger rate (`max_abs_diff = 0.0`)** on 24 real NAB windows and 16 `AR(1)` windows.
+   - Artifacts: [`08_real_world_and_gated_dither/figs/real_world_and_gating.png`](../experiments/08_real_world_and_gated_dither/figs/real_world_and_gating.png).
+
 ---
 
 ## 3. Ruling Out Alternative Explanations & Diagnostics
@@ -89,7 +101,9 @@ Injecting scale-normalized `p'_k = p_k + (-1)^k ε·std(x)` into frozen Timestra
 
 ## 4. Next Must-Do Experiments
 
-1. **Must-Do 1 — Multi-model replication on 2025–2026 flagship checkpoints (`TimesFM 3.0` + `Chronos-2`, plus `TimeH2O-v1` if gated access is enabled).** Run the core matrix (`Exp 01` masking, `Exp 02` double dissociation, `Exp 03b` motif cliff, `Exp 05` orthogonal contagion + `DC (+1/-1)` dithering) on `google/timesfm-3.0-pytorch` (2026-08, `P = 32`, 20L causal RoPE, no sink token) and `amazon/chronos-2` (`P = 16`, RoPE with `use_reg_token = true` — natural pretrained sink-token control), plus single-patch vs multi-patch `h2oai/timeh2o-v1` (`p ∈ {2,4,8,16}`).
-2. **Must-Do 2 — 2-layer controlled pretraining & symmetry-breaking architecture ablation (separate GTX 1070 GPU venv).** Fixed `P = 32`, GLU encoder, notched tone + random-motif mixture corpus; swap only the 2-layer temporal mixer across `2L-RoPE`, `2L-SSM`, `2L-RoPE + <BOS>/Sink`, and `2L-Hybrid (1L SSM + 1L RoPE)` to close the zero-confound causal loop.
-3. **Must-Do 3 — Real-world quasi-periodic "denoise/alignment backfire" & similarity-gated `DC (+1/-1)` wrapper.** Test beat-aligned MIT-BIH sinus ECG and periodic event counts under `s = 32` alignment and pre-smoothing, plus gated `DC (+1/-1)` dithering on both `H = 32` and multi-patch horizons `H = 96/128` with non-periodic (`AR(1)` / real) zero-regression checks.
-4. **Optional / Scoped diagnostics.** (a) Iso-spectral Circle Map nonlinear phase-modulation ceiling across all models; (b) fixed-statistics `L = 1` vs `L = 16` verification of Timestral's causal `asinh` leak and `ci-proto`'s `Exp 03a` `b8`-vs-`b7` short-`L` asymmetry.
+1. **Must-Do 1 — Multi-model replication (`TimesFM 3.0` + `Chronos-2`)** — **DONE** (`experiments/06_multimodel_replication/`). Optional add-on: `h2oai/timeh2o-v1` once gated repo access is granted on HuggingFace.
+2. **Must-Do 2 — 2-layer controlled pretraining & symmetry-breaking architecture ablation (`experiments/07_controlled_pretraining/`, GTX 1070 `.venv-gpu`)** — **RUNNING IN BACKGROUND** (`STEPS=8000`, `SEEDS=0 1`, `rope` / `ssm` / `rope_bos` / `hybrid` × `notch7` / `notch8`).
+3. **Must-Do 3 — Real-world quasi-periodic ECG alignment / denoising backfire & similarity-gated dithering** — **DONE** (`experiments/08_real_world_and_gated_dither/`).
+4. **Optional / Scoped diagnostics.** (a) Iso-spectral Circle Map nonlinear phase-modulation ceiling across all four models; (b) fixed-statistics `L = 1` vs `L = 16` verification of Timestral's causal `asinh` leak and `ci-proto`'s `Exp 03a` `b8`-vs-`b7` short-`L` asymmetry.
+
+*Detailed log of gaps found and fixes applied across every experiment: [`docs/AUDIT_AND_DECISION_LOG.md`](./AUDIT_AND_DECISION_LOG.md).*

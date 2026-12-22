@@ -1,0 +1,184 @@
+# Audit & Decision Log (Gaps Found & Fixes Applied)
+
+A running record of methodological gaps, code bugs, falsified branches, and
+design pivots encountered while building `tsfm-dual-retrieval`. Intended as a
+walkthrough reference before final paper drafting.
+
+---
+
+## 1. Exp 00 — Copy-Band Paradox Replication (`experiments/00_copy_bands/`)
+
+- **Initial setup:** Replicated the pure-tone 60-band probe (`b ∈ {0.25..15}`,
+  16 phases, `L=16`, `P=32`) on `Timestral-209M` vs `ci-proto`.
+- **Gap caught (batch leakage in `ci-proto`):** `ci-proto` has cross-variate
+  TTA/joint attention enabled by default, which would leak information across
+  independent rows of a batch.
+- **Fix:** Disabled cross-series sharing in `src/retrieval/backends.py`
+  (`tta_overrides={"static_groups": 0, "joint_neighbours": 0, "chunk_joint": 0}`).
+- **Outcome:** Clean replication — Timestral fails exclusively on integer copy
+  bands (median `0.117`, worst `b=15` at `0.98`) vs rotation (`0.0014`);
+  `ci-proto` shows no integer-band notch (`0.0030` vs `0.0057`).
+
+## 2. Exp 01 — Single-Token Equivalence & Diagonal Mask (`experiments/01_single_token/`)
+
+- **Gap 1 (causal normalization confound):** Timestral computes causal
+  per-patch `asinh` running statistics. Therefore, comparing raw `L=1` vs
+  `L=16` is confounded on fractional rotation bands (different running mean/std),
+  and even the `diag` attention mask at fixed `L=16` still leaks earlier-patch
+  normalization statistics into the last token.
+- **Gap 2 (pre-registered threshold misses caught by clean-context audit #1):**
+  - `R² > 0.95` vs `L16` held on **9/15** copy bands (median `0.968/0.967`,
+    min `0.83`), not all 15/15; `b=1` and `b=6` degraded ~10× under `diag`.
+  - Rotation-band `L1`/`diag` floor was `~0.15` (parametric single-patch map),
+    not the pre-registered `≥ 0.8`.
+  - No `L ∈ {1,2,4,8,16}` sweep was run for Timestral (only endpoints `L1` and
+    `L16`), so "flat vs charging" could not be claimed strictly.
+  - 4/960 `L=1` contexts at `b=0.25` were strictly non-negative, triggering
+    Timestral's `clip_nonnegative` artifact.
+- **Fix:** Softened `01_single_token/README.md` to state exact counts (9/15,
+  ~84× per-band median / 93–122× raw median ratio), framed the causal `asinh`
+  leak as an open diagnostic hypothesis (rather than claiming exact `L=1`
+  equality), and documented `ci-proto` differencing TTA triggers (18/960 at
+  `L=1`, never on copy bands).
+
+## 3. Exp 02 — Double Dissociation on OOV Motifs (`experiments/02_double_dissociation/`)
+
+- **Gap 1 (bug in `walk` motif caught by clean-context audit #1):** Original
+  `walk` construction took cumulative sums without linear detrending, leaving a
+  random ramp that inflated Timestral `K=1` NMSE to `1.82` for the wrong reason.
+- **Fix:** Added OLS linear detrending in `src/retrieval/motifs.py` + unit test
+  `test_walk_is_detrended`, and re-swept `walk` (corrected `K=1`: `1.108`).
+- **Gap 2 (context-length & cycle-count confounds):** In the main sweep,
+  context length grows as `3K` patches, confounding `K` with long-context decay
+  for `ci-proto`; and `K=1` had only 3 cycles.
+- **Fix:** Added two dedicated controls (`scripts/controls.py`):
+  - **Control A (`fixed_length = 96` patches, white):** `ci-proto` still rises
+    monotonically `0.036 → 0.990` across `K=1..32`, ruling out long-context
+    decay. (Audit #2 caught that our prose omitted Timestral's `K=1 = 0.980`
+    before stating `0.002–0.004` for `K ≥ 2`; fixed in both READMEs.)
+  - **Control B (`K=1`, 3/16/64 cycles):** Timestral improved partially on
+    `smooth` (`0.620 → 0.183`) and `walk` (`1.108 → 0.788`) while staying
+    deadlocked on `white` (`1.001 → 0.982`), qualifying strict length-invariance
+    and aligning with Exp 01's causal normalization leak.
+- **Gap 3 (overclaim on `ci-proto` state capacity & padding):**
+  - Audit #1 found `ci-proto` pads contexts internally to power-of-two patch
+    counts with leading NaNs (documented in caveats).
+  - Audit #1 & #2 flagged that large-`K` failure in `ci-proto` is forecast
+    **amplitude collapse toward zero** (not waveform blur) and removed an
+    uncited `~10^5` state-entry claim, attributing it conservatively to
+    pretrained long-lag decay/retrieval dynamics.
+
+## 4. Exp 03 & Exp 04 — Falsification of Pure-Tone / LCM Cliffs & Pivot to Motif Arm
+
+- **Major falsification (scientific pivot):** Original plan predicted sharp
+  `L = M + 1` cliffs on slow-rotating pure tones (`03a`) and `L = LCM + 1`
+  cliffs on two-tone superpositions (`04`). **Both were completely falsified:**
+  Timestral extrapolates single tones to `0.0030–0.0120` by `L = 2` and two
+  tones to `0.007–0.017` by `L = 4 ≪ LCM`. Even `04`'s "oov" arms used
+  fractional bands, which still sat inside the 2-token parametric extrapolator.
+- **Pivot & fix:** Reframed `03a` and `04` honestly as **Diagnostic A** (ruling
+  out the strawman "literal whole-patch parrot" hypothesis and establishing a
+  fast 2–4-patch local spectral extrapolator). Added **`03b` (white `M`-patch
+  motif cycles, `M ∈ {6,8,10,12}`)** where no parametric continuation exists —
+  which immediately revealed the exact `L = M + 1` 1-gram KV recall cliff
+  (`L = M` discriminator = `1.000` across all `M`, single-step 13–25× drop at
+  `L = M + 1`, proving content-based successor matching rather than positional
+  cyclic copy).
+- **Numbers audit fix (audit #2, C4):** Corrected `03a` tone-arm summary ranges
+  in `03_recall_cliff/README.md` and `docs/README.md` to exact JSON values
+  (`L=2: 0.0030–0.0120`, `L=20: 0.0005–0.0021`, `ci-proto` `b8/b7` short-`L`
+  ratio up to `37.3×` at `M8, L3`, not `~18×`).
+
+## 5. Exp 05 — Cold-Start Basin, Harmonic Contagion & Parity-Carrier Dithering (`experiments/05_cold_start_basin_and_dither/`)
+
+- **Scope pivot:** Pruned premature scaffolding (`05_toy_pretraining`,
+  `06_alignment_backfire`, `model.py`, `corpus.py`, `alignment.py` — preserved
+  in commit `a064e87` for later reuse) after exploratory probes revealed finite
+  cold-start basin escape and training-free `DC (+1/-1)` parity-carrier
+  dithering.
+- **Gaps caught by external feedback & clean-context audit #2 (C1–C3, M2–M7):**
+  1. **Arithmetic anchor confound (`b = 0.37`):** Over 16 patches, `8 × 0.37 =
+     2.96 ≈ 3` creates a near-in-phase `ΔL = 8` match anchor.
+     - *Fix:* Added anchor-free `iid` noise, strictly monotone `linear_ramp`,
+       `slow(b=0.02)`, plus a context-length sweep `L ∈ {2..16}` on `b=0.37`
+       (recovers by `L = 5`, plateaus `L = 6–8` well before `L = 9`).
+  2. **Confounded `vs_clean` & redundant `pert_copy` in harmonic contagion (C1):**
+     Scoring total prediction `pred` against `0.7·b4` conflated error in `b4`
+     with the orthogonal `0.3·b15` signal (even a perfect oracle has `vs_clean
+     = 0.1837`). `pert_copy` was just `vs_total` times a constant.
+     - *Fix:* Replaced with exact 32-point **orthogonal subspace projections**
+       (`b1_err`, `b2_err`, amplitude retention `b1_amp`/`b2_amp`) + separate
+       `0.7·b4` / `0.3·b7` / `0.3·b15` baselines, confirming true 223–329×
+       contamination of the orthogonal `b4` subspace (`0.0003 → 0.0670/0.0988`).
+  3. **Misleading "~2%–5% dead zone" wording & mixed metrics (C2, M5):**
+     Different perturbation shapes had 5× different amplitude thresholds.
+     - *Fix:* Parameterized the basin by **adjacent-patch RMS divergence
+       `d = RMS(p_{k+1} - p_k) / std(x)`**, collapsing coherent drifts onto
+       `d ≈ 0.02–0.06` and incoherent `iid` onto `d ≈ 0.07–0.14`; separated
+       metrics cleanly in `plot.py`.
+  4. **Dithering overclaims & missing controls (C3, M4, M7):**
+     Original sweep lacked `scale_by_std=True`, averaged `rand` over only one
+     seed-0 pattern, lacked `no_subtract` / `wrong_sign` ablations, and claimed
+     exact "algebraic reversibility" despite nonlinear `asinh` normalization.
+     - *Fix:* Enabled `scale_by_std=True`, per-row independent `rand` patterns,
+       `phase_grid(16)` alignment with Exp 00–03, stationary `ar1_0.95` with
+       500-step burn-in (reported honestly instead of omitted), model-level
+       `no_subtract`/`wrong_sign` ablations + measured DC pass-through gain
+       (`0.901–0.986`), and expanded `tests/test_dither.py` to 20 tests.
+
+## 6. Multi-Model Discovery (Pre-Must-Do 1 Smoke Test)
+
+- **Pivot from TimesFM 2.5 to `google/timesfm-3.0-pytorch` (2026-08) +
+  `amazon/chronos-2` (`P=16`):**
+  - `TimesFM 3.0` (`P=32`, 20L causal RoPE, no value-stream pos/sink) replicates
+    the full `K=1` deadlock (`1.04`) vs `K=2..32` (`0.009–0.011`) dissociation
+    and has a **5–10× wider cold-start basin** than Timestral (still deadlocked
+    at 50% `iid` noise!). Zero-mean `rand(1.0)` parity dithering cuts `b=15`
+    from `1.78 → 0.031` (57×) and `repK1` from `1.08 → 0.0225` (48×), revealing
+    that carrier choice interacts with model normalization/detrending.
+  - `Chronos-2` (`P=16`, RoPE) is **completely immune to `K=1` zero-IDF
+    (`0.0005–0.0026`)** while still showing the exact `L = M + 1` 1-gram motif
+    cliff (`L=8: 1.001 → L=9: 0.015`). Source inspection & direct ablation
+    caught an initial wrong assumption: zeroing `context_time_enc` alone does
+    NOT break `K=1` (`0.0021 → 0.0023`), because Chronos-2 is a **bidirectional
+    T5 encoder with a `reg_token` + masked future patch tokens** (masking
+    `reg_token` jumps both `K=1` to `0.198` and `K=2` to `0.123`).
+
+## 7. Exp 07 Controlled Pretraining — Early Smoke-Test Catch
+
+- **Gap caught in 2000-step GPU smoke test (`motif_ks=(1,2,4,8)`):** Including
+  `K=1` white-noise cycles in the training mixture taught even bare `2L-RoPE` a
+  single-patch identity shortcut (`K=1 = 0.0395`), leaking onto OOV `K=1`.
+- **Fix:** Restricted training motifs to `motif_ks=(2, 4, 8)` so `K=1` white
+  noise has zero direct single-patch identity supervision while continuous tones
+  still cover all other integer copy bands (`b ≠ 7`). Verified in 4000-step
+  smoke: `2L-RoPE` gives `b=7.0: 1.284`, `K=1: 0.873 → K=2: 0.006`, while
+  `2L-Hybrid` on the exact same data gives `b=7.0: 0.041` (31× lower) and
+  `K=1: 0.005` (170× lower). Provisioned isolated `.venv-gpu`
+  (`torch==2.5.1+cu121`, `sm_61` support) so Must-Do 2 runs on the local GTX
+  1070 without disturbing `ci-proto`'s locked main `.venv`.
+
+## 8. Exp 08 Real-World ECG & Denoising Backfire — Two Design Catches
+
+- **Catch 1 (Global vs beat-aligned ECG):** On globally resampled MIT-BIH
+  sinus ECG (`s=28..36`), natural heart-rate variability (HRV) jitter shifts
+  beat phase across patches (`adj_cos = 0.11–0.39`), so global resampling alone
+  does not lock into zero-IDF (and our similarity gate `threshold=0.85`
+  correctly stays silent). In contrast, standard **beat-by-beat alignment**
+  warping each cycle to `s=32` hits `adj_cos = 0.974`, triggering a **50×**
+  collapse in `TimesFM 3.0` (`0.0213 → 1.0652`, R-peak ratio `0.95 → 0.48`)
+  and a 2.6× bump in `Timestral` (`0.0121 → 0.0320`), both rescued by the
+  similarity-gated wrapper (`TimesFM 3.0 → 0.0510`, R-peak `0.91`; `Timestral
+  → 0.0161`) with zero triggers at `s ∈ {28, 30, 34, 36}`.
+- **Catch 2 (Moving-average blur confound vs distortion-free denoising):** An
+  initial moving-average pre-smoothing test (`w = 3, 5, 7`) blunted the sharp
+  spike in the input itself, confounding waveform distortion with zero-IDF
+  deadlock when scored against unsmoothed targets.
+- **Fix:** Replaced with a **distortion-free denoising sweep** attenuating
+  paired additive Gaussian noise (`σ: 0.50 → 0.30 → 0.15 → 0.05 → 0.00`) at
+  zero waveform distortion. On `pulse_comb_s32`, cleaning the last 15% of noise
+  makes bare `Timestral` **123× worse** (`0.0084 → 1.0324`), whereas gated `DC`
+  improves monotonically to `0.0082` (126× gain) and gated `rand` keeps
+  `TimesFM 3.0` at `0.0338` vs bare `1.0324` (31× gain). Multi-patch horizons
+  `H=32..128` sustain 10–107× recovery, and 24 real NAB + 16 `AR(1)` windows
+  confirm exact 0.0% trigger rate (`max_abs_diff = 0.0`).

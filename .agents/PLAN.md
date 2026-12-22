@@ -43,16 +43,28 @@ Completed, audited, reproducible experiments (`P=32`, `horizon=32`, CPU):
   `DC (+1/-1)` dithering (`src/retrieval/dither.py`, 62–313× recovery, 0.90–0.99
   DC pass-through gain, 7–138× loss under `no_sub`/`wrong_sign` ablations).
 
-## Next (Frozen to Must-Do Paper Closers)
+- **Exp 06** (`experiments/06_multimodel_replication/`, Must-Do 1 **DONE**):
+  `TimesFM 3.0` (`R²_min = 0.999999999989` on 15/15 copy bands, 142–145×
+  rotation collapse, `K=1` 1.04–1.40 → `K≥2` 0.008–0.020, 5–10× wider basin
+  deadlocked through 50% `iid`, per-row `rand(1.0)` dithering cuts `repK1`
+  55× / `b=15` 63×) + `Chronos-2` (bidirectional + `reg_token` positive
+  control: `K=1..32` 0.002–0.003, exact `L=M+1` cliff).
+- **Exp 07** (`experiments/07_controlled_pretraining/`, Must-Do 2 **RUNNING**):
+  4-mixer × 2-notch × 2-seed (`8000` steps) running on local GTX 1070 via
+  `.venv-gpu` (`torch==2.5.1+cu121`).
+- **Exp 08** (`experiments/08_real_world_and_gated_dither/`, Must-Do 3 **DONE**):
+  real MIT-BIH ECG beat-aligned `s=32` explodes `TimesFM 3.0` **50×**
+  (`0.0213 → 1.0652`, R-peak `0.95 → 0.48`), rescued 21× by gated `rand`
+  (`0.0510`, R-peak `0.91`); distortion-free denoising backfire (`Timestral`
+  **123× worse** from `σ=0.15 → 0.00`, gated `DC` `0.0082`); multi-patch
+  `H=32..128` sustains 10–107× gains; real NAB + `AR(1)` 0.0% triggers
+  (`max_abs_diff = 0.0`).
 
-1. **Must-Do 1:** replicate core matrix on `google/timesfm-3.0-pytorch`,
-   `amazon/chronos-2` (`use_reg_token=true` natural control), and (with HF
-   auth) `h2oai/timeh2o-v1`.
-2. **Must-Do 2:** 2-layer controlled pretraining (`2L-RoPE`, `2L-SSM`,
-   `2L-RoPE + <BOS>/Sink`, `2L-Hybrid`) on local GTX 1070 via a dedicated
-   CUDA-12 `.venv-gpu` with `sm_61`-compatible PyTorch.
-3. **Must-Do 3:** real-world MIT-BIH ECG / event-stream alignment + pre-
-   smoothing backfire and similarity-gated `DC (+1/-1)` wrapper on `H=32` and
-   `H=96/128`.
-4. **Optional / Scoped diagnostics:** Circle Map ceiling; fixed-stats `L=1` vs
-   `L=16` check for Timestral; `ci-proto` `b8/b7` short-`L` asymmetry.
+## Next
+
+1. Wait for `Exp 07` GPU run (`bash-edi6qzrm`) to finish → inspect figure,
+   fill `07_controlled_pretraining/README.md`, update `docs/README.md`, commit
+   & push.
+2. Optional: Circle Map ceiling (`Optional`) and `h2oai/timeh2o-v1` once HF
+   gated access is approved.
+3. Walkthrough of all experiments & `docs/AUDIT_AND_DECISION_LOG.md` with user.

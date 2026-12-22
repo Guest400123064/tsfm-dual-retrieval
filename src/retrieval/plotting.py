@@ -16,14 +16,20 @@ ACCENT = "#D55E00"
 MODEL_COLORS = {
     "timestral": "#009E73",
     "ciproto": "#0072B2",
+    "timesfm3": "#D55E00",
+    "chronos2": "#CC79A7",
 }
 MODEL_LINESTYLES = {
     "timestral": "-",
     "ciproto": (0, (4, 2)),
+    "timesfm3": "-.",
+    "chronos2": ":",
 }
 MODEL_LABELS = {
-    "timestral": "Timestral",
-    "ciproto": "ci-proto",
+    "timestral": "Timestral-209M",
+    "ciproto": "ci-proto (Mamba-3)",
+    "timesfm3": "TimesFM 3.0",
+    "chronos2": "Chronos-2 (P=16)",
 }
 STYLE: dict[str, Any] = {
     "font.family": "sans-serif",

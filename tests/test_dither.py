@@ -1,7 +1,13 @@
 import numpy as np
 import pytest
 
-from retrieval.dither import alternating_carrier, carrier_pattern, dither_forecast
+from retrieval.dither import (
+    adjacent_patch_cosine,
+    alternating_carrier,
+    carrier_pattern,
+    dither_forecast,
+    gated_dither_forecast,
+)
 
 
 @pytest.mark.parametrize("kind", ["dc", "cos1", "rand"])
@@ -105,3 +111,28 @@ def test_dither_forecast_zero_eps_passthrough():
     assert seen[0] is x
     assert out.dtype == np.float32
     np.testing.assert_array_equal(out, x[:, -32:])
+
+
+def test_gated_dither_triggers_only_on_aligned_rows():
+    rng = np.random.default_rng(3)
+    # Row 0: exact K=1 repeat + large DC offset (must still trigger).
+    row_aligned = np.tile(rng.standard_normal(32), 4) + 100.0
+    # Row 1: iid noise + large DC offset (must NOT trigger).
+    row_iid = rng.standard_normal(128) + 100.0
+    x = np.stack([row_aligned, row_iid], axis=0).astype(np.float32)
+
+    cos = adjacent_patch_cosine(x, patch=32)
+    assert cos[0] == pytest.approx(1.0, abs=1e-6)
+    assert abs(cos[1]) < 0.4
+
+    seen_calls = []
+
+    def k2_oracle(arr: np.ndarray) -> np.ndarray:
+        seen_calls.append(arr.copy())
+        return arr[:, -64:-32]
+
+    out, triggered = gated_dither_forecast(k2_oracle, x, eps=0.3, threshold=0.85)
+    np.testing.assert_array_equal(triggered, [True, False])
+    # Untriggered row passed unmodified; triggered row recovered via exact inverse.
+    np.testing.assert_array_equal(out[1], x[1, -64:-32])
+    np.testing.assert_allclose(out[0], x[0, :32], atol=1e-4)

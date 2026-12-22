@@ -84,3 +84,52 @@ def dither_forecast(
     x_dithered = (x + eps * scale * c_ctx).astype(np.float32)
     pred_dithered = np.asarray(predict_fn(x_dithered), dtype=np.float64)
     return (pred_dithered - subtract_sign * eps * scale * c_hor).astype(np.float32)
+
+
+def adjacent_patch_cosine(x: np.ndarray, patch: int = PATCH) -> np.ndarray:
+    """Mean cosine similarity between adjacent patches after context centering."""
+    x = np.asarray(x, dtype=np.float64)
+    if x.ndim != 2 or x.shape[1] < 2 * patch or x.shape[1] % patch != 0:
+        raise ValueError("x must be 2D with at least 2 full patches")
+    centered = x - x.mean(axis=1, keepdims=True)
+    patches = centered.reshape(len(x), -1, patch)
+    a, b = patches[:, :-1, :], patches[:, 1:, :]
+    num = np.sum(a * b, axis=-1)
+    den = np.linalg.norm(a, axis=-1) * np.linalg.norm(b, axis=-1)
+    cos = np.where(den > 1e-8, num / np.maximum(den, 1e-8), 0.0)
+    return np.mean(cos, axis=1)
+
+
+def gated_dither_forecast(
+    predict_fn: Callable[[np.ndarray], np.ndarray],
+    x: np.ndarray,
+    eps: float = 0.25,
+    threshold: float = 0.85,
+    kind: str = "dc",
+    patch: int = PATCH,
+    horizon: int = PATCH,
+    scale_by_std: bool = True,
+    seed: int = 0,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Apply parity-carrier dithering only to rows exceeding ``threshold`` cosine.
+
+    Rows below ``threshold`` pass straight through ``predict_fn`` untouched
+    (exact zero degradation on non-aligned / aperiodic series).
+    """
+    x = np.asarray(x, dtype=np.float32)
+    triggered = adjacent_patch_cosine(x, patch=patch) >= threshold
+    out = np.empty((len(x), horizon), dtype=np.float32)
+    if np.any(~triggered):
+        out[~triggered] = np.asarray(predict_fn(x[~triggered]), dtype=np.float32)
+    if np.any(triggered):
+        out[triggered] = dither_forecast(
+            predict_fn,
+            x[triggered],
+            eps=eps,
+            kind=kind,
+            patch=patch,
+            horizon=horizon,
+            scale_by_std=scale_by_std,
+            seed=seed,
+        )
+    return out, triggered
