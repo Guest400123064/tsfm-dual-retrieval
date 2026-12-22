@@ -7,6 +7,8 @@ from retrieval.dither import (
     carrier_pattern,
     dither_forecast,
     gated_dither_forecast,
+    gated_prefix_anchor_forecast,
+    prefix_anchor_forecast,
 )
 
 
@@ -158,3 +160,40 @@ def test_gated_dither_rand_uses_distinct_per_row_patterns():
     assert not np.allclose(d0, d1)
     assert not np.allclose(d1, d2)
     np.testing.assert_allclose(out, base[:, :32], atol=1e-4)
+
+
+def test_prefix_anchor_preserves_stats_and_antiphase():
+    rng = np.random.default_rng(11)
+    p = rng.standard_normal((2, 32))
+    p = p - p.mean(axis=1, keepdims=True)
+    x = (np.tile(p, (1, 4)) + 7.5).astype(np.float32)
+
+    seen = []
+
+    def inspect_fn(arr: np.ndarray) -> np.ndarray:
+        seen.append(arr.copy())
+        return arr[:, -32:]
+
+    out = prefix_anchor_forecast(inspect_fn, x, kind="neg_first", patch=32)
+    aug = seen[0]
+    assert aug.shape == (2, 5 * 32)
+    # Real context patches are untouched.
+    np.testing.assert_array_equal(aug[:, 32:], x)
+    # Centered prefix is exact negation of centered first patch (cos = -1).
+    mu = x.mean(axis=1, keepdims=True)
+    np.testing.assert_allclose(aug[:, :32] - mu, -(x[:, :32] - mu), atol=1e-5)
+    np.testing.assert_array_equal(out, x[:, -32:])
+
+    # Zero prefix control and gated passthrough.
+    out_z = prefix_anchor_forecast(inspect_fn, x, kind="zero", patch=32)
+    np.testing.assert_array_equal(seen[1][:, :32], 0.0)
+    np.testing.assert_array_equal(out_z, x[:, -32:])
+
+    x_mix = np.concatenate(
+        [x[:1], (rng.standard_normal((1, 128)) + 7.5).astype(np.float32)], axis=0
+    )
+    out_g, trig = gated_prefix_anchor_forecast(
+        lambda a: a[:, -32:], x_mix, threshold=0.85, patch=32, horizon=32
+    )
+    np.testing.assert_array_equal(trig, [True, False])
+    np.testing.assert_array_equal(out_g, x_mix[:, -32:])

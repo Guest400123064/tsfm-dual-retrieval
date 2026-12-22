@@ -149,3 +149,52 @@ def gated_dither_forecast(
             patterns=sub_pats,
         )
     return out, triggered
+
+
+def prefix_anchor_forecast(
+    predict_fn: Callable[[np.ndarray], np.ndarray],
+    x: np.ndarray,
+    kind: str = "neg_first",
+    patch: int = PATCH,
+) -> np.ndarray:
+    """Prepend one synthetic ``<BOS>`` patch to break zero-IDF without subtraction.
+
+    - ``"neg_first"`` (default): reflects the first patch around the context
+      mean (``2*mu - p_1``), preserving global mean/variance while giving
+      maximal anti-phase contrast (``cos = -1``) against identical patches.
+    - ``"zero"``: prepends a zero patch (control).
+    """
+    x = np.asarray(x, dtype=np.float32)
+    if x.ndim != 2 or x.shape[1] < patch or x.shape[1] % patch != 0:
+        raise ValueError(
+            "x must be 2D with positive context length a multiple of patch"
+        )
+    if kind == "neg_first":
+        mu = x.mean(axis=1, keepdims=True)
+        pref = (2.0 * mu - x[:, :patch]).astype(np.float32)
+    elif kind == "zero":
+        pref = np.zeros((len(x), patch), dtype=np.float32)
+    else:
+        raise ValueError(f"unknown prefix kind: {kind}")
+    return np.asarray(predict_fn(np.concatenate([pref, x], axis=1)), dtype=np.float32)
+
+
+def gated_prefix_anchor_forecast(
+    predict_fn: Callable[[np.ndarray], np.ndarray],
+    x: np.ndarray,
+    threshold: float = 0.85,
+    kind: str = "neg_first",
+    patch: int = PATCH,
+    horizon: int = PATCH,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Prepend a synthetic ``<BOS>`` patch only to rows above ``threshold`` cosine."""
+    x = np.asarray(x, dtype=np.float32)
+    triggered = adjacent_patch_cosine(x, patch=patch) >= threshold
+    out = np.empty((len(x), horizon), dtype=np.float32)
+    if np.any(~triggered):
+        out[~triggered] = np.asarray(predict_fn(x[~triggered]), dtype=np.float32)
+    if np.any(triggered):
+        out[triggered] = prefix_anchor_forecast(
+            predict_fn, x[triggered], kind=kind, patch=patch
+        )
+    return out, triggered

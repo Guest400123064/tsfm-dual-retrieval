@@ -230,3 +230,27 @@ walkthrough reference before final paper drafting.
   TSFMs capture via multi-harmonic extrapolation (consistent with Exp 04).
   Logged honestly in `docs/README.md` Diagnostic G as a positive capability
   boundary contrasting with `K=1` / large-`K` routing pathologies.
+
+## 11. Official Inference Setup Check (`agent-10`) & 1-Patch Prefix Anchor (`[-p_1]`)
+
+- **Official BOS / inference parity verified (`agent-10`):**
+  - `Timestral-209M` (`timestral/model.py:35-54, 204-230`, HF README) has no
+    BOS / sink / prefix token; `backends.py` matches the official API and
+    defaults (`symmetric_averaging=True, clip_nonnegative=True`).
+  - `TimesFM 3.0` (`timesfm3/torch/model.py:400-446, 589-595`) has no BOS /
+    sink / prefix token. `TimesFM3Evaluator` enables
+    `use_symmetric_averaging=True, make_positive=True` above base defaults;
+    verified directly that enabling both leaves zero-IDF collapse untouched
+    (`repK1: 1.040 → 1.036`, `b=7: 0.295 → 0.326`, `b=15: 1.777 → 1.775`).
+- **Subtraction-free 1-patch anti-phase prefix anchor (`[-p_1] = 2μ - p_1`,
+  `src/retrieval/dither.py:prefix_anchor_forecast`):**
+  - Prepending one mean-reflected first patch at `t = 0` (touching zero real
+    observations, zero subtraction, zero hyperparameters) acts as an inference-
+    time `<BOS>` token: cuts `TimesFM 3.0` real ECG `s=32` 22–30× (`0.913 →
+    0.0419`, `s32_shift16: 1.124 → 0.0379`) and `H=128` 17× (`1.021 → 0.0591`)
+    — ~2× cleaner than parity dithering — while `[zero]` fails (`0.910`).
+  - Complementary long-context boundary (`L=4..128` patches): `[-p_1]` shows
+    zero dilution on `Timestral` through `L=128` (`repK1: 0.0023`, `b=15:
+    0.0106`), holds on `TimesFM 3.0` through `L=64` (`0.019 / 0.055`), and
+    dilutes mildly on `TimesFM 3.0` `b=15` at `L=128` (`0.209`), where
+    every-patch parity dithering remains `L`-invariant.

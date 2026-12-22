@@ -12,8 +12,13 @@ import wfdb
 
 from retrieval.backends import forecast, load_model
 from retrieval.checkpoint import cached_array
-from retrieval.data import PATCH
-from retrieval.dither import adjacent_patch_cosine, gated_dither_forecast
+from retrieval.data import PATCH, phase_grid
+from retrieval.dither import (
+    adjacent_patch_cosine,
+    gated_dither_forecast,
+    gated_prefix_anchor_forecast,
+    prefix_anchor_forecast,
+)
 
 DATA = Path(__file__).resolve().parent.parent / "data"
 ECG_RECORDS = ("100", "103", "112", "115", "121")
@@ -206,6 +211,29 @@ def main() -> None:
         )
         return pred, trig
 
+    def _run_gated_prefix(
+        mname: str,
+        model,
+        key: str,
+        x: np.ndarray,
+        kind: str,
+        threshold: float,
+        horizon: int,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        trig = adjacent_patch_cosine(x) >= threshold
+        pred = cached_array(
+            cache_dir,
+            f"v2_{mname}_{key}_pref_{kind}_t{int(threshold * 1000)}_H{horizon}",
+            lambda: gated_prefix_anchor_forecast(
+                lambda a: forecast(mname, model, a, batch=16, horizon=horizon),
+                x,
+                threshold=threshold,
+                kind=kind,
+                horizon=horizon,
+            )[0],
+        )
+        return pred, trig
+
     # Part A: Beat-aligned MIT-BIH ECG from canonical beat boundary 0
     print("=== Part A: Real MIT-BIH beat-aligned ECG (canonical beat start) ===")
     ecg_out: dict[str, dict] = {}
@@ -238,11 +266,16 @@ def main() -> None:
             p_gate, trig = _run_gated(
                 mname, model, f"ecg_{label}", gx, eps, kind, GATE_THRESHOLD, 32
             )
+            p_pref, _ = _run_gated_prefix(
+                mname, model, f"ecg_{label}", gx, "neg_first", GATE_THRESHOLD, 32
+            )
             ecg_out[label][mname] = {
                 "bare_nmse": _nmse_stats(p_bare, gy),
                 "gated_nmse": _nmse_stats(p_gate, gy),
+                "prefix_nmse": _nmse_stats(p_pref, gy),
                 "bare_ptp_ratio": _ptp_ratio(p_bare, gy),
                 "gated_ptp_ratio": _ptp_ratio(p_gate, gy),
+                "prefix_ptp_ratio": _ptp_ratio(p_pref, gy),
                 "trigger_rate": float(np.mean(trig)),
             }
         tb = ecg_out[label]["timestral"]["bare_nmse"]["median"]
@@ -352,9 +385,19 @@ def main() -> None:
                 p_gate, trig = _run_gated(
                     mname, model, f"multih_{tname}", tx, eps, kind, GATE_THRESHOLD, hor
                 )
+                p_pref, _ = _run_gated_prefix(
+                    mname,
+                    model,
+                    f"multih_{tname}",
+                    tx,
+                    "neg_first",
+                    GATE_THRESHOLD,
+                    hor,
+                )
                 multi_h[tname][f"H{hor}"][mname] = {
                     "bare": _nmse_stats(p_bare, ty),
                     "gated": _nmse_stats(p_gate, ty),
+                    "prefix": _nmse_stats(p_pref, ty),
                     "trigger_rate": float(np.mean(trig)),
                 }
             print(
@@ -395,6 +438,56 @@ def main() -> None:
             f"max_diff={zero_reg[dname]['H32']['timestral']['max_abs_diff']:.2e}"
         )
 
+    # Part D: Long-context dilution boundary for 1-patch prefix anchor (L=4..128)
+    print("=== Part D: 1-patch prefix dilution across L=4..128 ===")
+    phi = phase_grid(16)[:, None]
+    p1_w = rng.standard_normal((16, PATCH))
+    p1_w = (p1_w - p1_w.mean(axis=1, keepdims=True)) / p1_w.std(axis=1, keepdims=True)
+    prefix_dilution: dict[str, dict] = {}
+    for mname, model in (("timestral", tim), ("timesfm3", tfm)):
+        prefix_dilution[mname] = {}
+        for sname in ("repK1_white", "b15"):
+            prefix_dilution[mname][sname] = {}
+            for n_patches in (4, 8, 16, 32, 64, 128):
+                ctx_len = n_patches * PATCH
+                if sname == "repK1_white":
+                    full = np.tile(p1_w, (1, n_patches + 1))
+                else:
+                    u = np.arange(ctx_len + PATCH)
+                    full = np.sqrt(2.0) * np.cos(2.0 * np.pi * 15.0 * u / PATCH + phi)
+                lx = full[:, :ctx_len].astype(np.float32)
+                ly = full[:, ctx_len:].astype(np.float32)
+                pb = _run_bare(mname, model, f"dil_{sname}_L{n_patches}", lx, PATCH)
+                pn = cached_array(
+                    cache_dir,
+                    f"v2_{mname}_dil_{sname}_L{n_patches}_neg",
+                    lambda lx=lx, mn=mname, md=model: prefix_anchor_forecast(
+                        lambda a: forecast(mn, md, a, batch=16, horizon=PATCH),
+                        lx,
+                        kind="neg_first",
+                    ),
+                )
+                pz = cached_array(
+                    cache_dir,
+                    f"v2_{mname}_dil_{sname}_L{n_patches}_zero",
+                    lambda lx=lx, mn=mname, md=model: prefix_anchor_forecast(
+                        lambda a: forecast(mn, md, a, batch=16, horizon=PATCH),
+                        lx,
+                        kind="zero",
+                    ),
+                )
+                prefix_dilution[mname][sname][f"L{n_patches}"] = {
+                    "bare": _nmse_stats(pb, ly),
+                    "neg_first": _nmse_stats(pn, ly),
+                    "zero": _nmse_stats(pz, ly),
+                }
+            print(
+                f"  dil {mname:9s} {sname:11s} L16/64/128 neg="
+                f"{prefix_dilution[mname][sname]['L16']['neg_first']['median']:.4f}/"
+                f"{prefix_dilution[mname][sname]['L64']['neg_first']['median']:.4f}/"
+                f"{prefix_dilution[mname][sname]['L128']['neg_first']['median']:.4f}"
+            )
+
     payload = {
         "design": {
             "models": [
@@ -403,6 +496,7 @@ def main() -> None:
             ],
             "gate_threshold": GATE_THRESHOLD,
             "narrow_basin_gate_threshold": 0.985,
+            "prefix_anchor": "neg_first (2*mu - p_1) vs zero control",
             "ecg_sampling": (
                 "stratified across full record, beat-only median RR, "
                 "canonical beat boundary 0"
@@ -413,6 +507,7 @@ def main() -> None:
         "denoising_backfire": denoise_out,
         "multi_horizon": multi_h,
         "zero_regression": zero_reg,
+        "prefix_dilution": prefix_dilution,
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(payload, indent=2) + "\n")

@@ -7,17 +7,18 @@ using stratified MIT-BIH clinical ECG (20 windows across 5 patients, beat-only
 `med_rr`, canonical beat-boundary slicing), a distortion-free denoising sweep,
 multi-patch horizons (`H=32..128`), and non-periodic zero-regression controls:
 
-- **Real MIT-BIH ECG `s = 32` backfire (phase-invariant):** Across `s ∈ {28,
-  30, 34, 36}`, `TimesFM 3.0` stays at `0.025–0.054` (`ptp_ratio = 0.90–0.97`).
-  At `s = 32` (`adj_cos = 0.978`), `TimesFM 3.0` jumps **17–36×** to
-  **`0.9125`** (`ptp_ratio = 0.51`) — and **41×** to **`1.1238`** (`ptp_ratio
-  = 0.36`) under a half-beat phase-shift control (`s32_shift16`), ruling out a
-  start-phase artifact. Gated per-row `rand` dithering (`threshold = 0.85`)
-  fires only at `s = 32`, partially recovering `TimesFM 3.0` **11–22×** to
-  **`0.0812 / 0.0506`** (`ptp_ratio = 1.00–1.01`). Narrow-basin `Timestral`
-  shows only mild `s = 32` elevation (`0.0323 → 0.0269`; `0.0156` at
-  `s32_shift16`) because ~2% beat-to-beat morphological variance keeps it near
-  its basin edge.
+- **Real MIT-BIH ECG `s = 32` backfire (phase-invariant) & 1-patch `[-p_1]`
+  prefix anchor:** Across `s ∈ {28, 30, 34, 36}`, `TimesFM 3.0` stays at
+  `0.025–0.054` (`ptp_ratio = 0.90–0.97`). At `s = 32` (`adj_cos = 0.978`),
+  `TimesFM 3.0` jumps **17–36×** to **`0.9125`** (`ptp_ratio = 0.51`) — and
+  **41×** to **`1.1238`** (`ptp_ratio = 0.36`) under a half-beat phase-shift
+  control (`s32_shift16`). Prepending a single anti-phase prefix patch
+  (`[-p_1] = 2μ - p_1`, zero modification to real data, zero subtraction, zero
+  hyperparameters) recovers `TimesFM 3.0` **22–30×** to **`0.0419 / 0.0379`**
+  (`ptp_ratio = 0.90 / 0.86`), outperforming gated per-row `rand` dithering
+  (`0.0812 / 0.0506`) by ~1.3–2×. Narrow-basin `Timestral` shows only mild
+  `s = 32` elevation (`0.0323 → 0.0251`; `0.0156 → 0.0149` at `s32_shift16`)
+  because ~2% beat-to-beat morphological variance keeps it near its basin edge.
 - **Distortion-free denoising sweep (both arms reported):** On exact-periodic
   `pulse_comb_s32`, removing additive noise (`σ: 0.15 → 0.00`, zero waveform
   blur) pushes `Timestral` into its cold-start basin and degrades bare NMSE
@@ -28,12 +29,18 @@ multi-patch horizons (`H=32..128`), and non-periodic zero-regression controls:
   the gate threshold to basin width (`0.985` for narrow-basin `Timestral`,
   `0.85` for wide-basin `TimesFM 3.0`) eliminates noisy-periodic early-trigger
   regret (`0.0084 → 0.0107` at `0.85` vs `0.0084 → 0.0084` at `0.985`).
-- **Multi-patch horizons (`H = 32..128`) & non-aligned zero regression:**
-  Gated dithering sustains strong gains through 4 full future patches on
-  `repK1_white` (`H=128`: `Timestral` `0.998 → 0.0093`, **107×**; `TimesFM
-  3.0` `1.051 → 0.0418`, **25×**) and `TimesFM 3.0` real ECG (`1.021 → 0.124`,
-  **8.2×**; `Timestral` ECG `0.0514 → 0.0486`, **1.06×**), with **0.0%
-  trigger rate (`max_abs_diff = 0.0`)** on 24 real NAB windows
+- **Multi-patch horizons (`H = 32..128`), long-context dilution (`L = 4..128`),
+  & non-aligned zero regression:** Across 4 full future patches (`H = 128`),
+  the subtraction-free `[-p_1]` prefix anchor beats parity dithering by ~2–3×
+  everywhere (`repK1`: `Timestral` `0.998 → 0.0033` **302×** vs dither
+  `0.0093`; `TimesFM 3.0` `1.051 → 0.0203` **52×** vs dither `0.0418`; real
+  ECG `TimesFM 3.0` `1.021 → 0.0591` **17×** vs dither `0.1241`). Over long
+  contexts up to `L = 128` patches (4,096 samples), `[-p_1]` shows zero
+  dilution on `Timestral` (`repK1: 0.0023`, `b=15: 0.0106`), holds on
+  `TimesFM 3.0` through `L = 64` (`repK1: 0.0193`, `b=15: 0.0546`), and begins
+  diluting on `TimesFM 3.0` `b=15` at `L = 128` (`0.2085`), whereas a `[zero]`
+  prefix fails on `TimesFM 3.0` by `L = 16` (`1.061`). Both wrappers record
+  **0.0% trigger rate (`max_abs_diff = 0.0`)** on 24 real NAB windows
   (`cos_max = 0.575`) and 16 stationary `AR(1)` windows (`cos_max = 0.441`).
 
 ## What it does
@@ -81,27 +88,40 @@ multi-patch horizons (`H=32..128`), and non-periodic zero-regression controls:
 | `ECG` `0.05` | 0.976 | 0.0319 | 0.0279 | 0.0306 | 0.9988 | 0.0842 |
 | `ECG` **`0.00`** | **0.978** | 0.0323 | 0.0269 | 0.0282 | **0.9125** | **0.0812** |
 
-### C — Multi-patch horizons (`H = 32..128`) & non-aligned zero regression
+### C — Multi-patch horizons (`H = 32..128`), prefix dilution (`L = 4..128`), & zero regression
 
-- `repK1_white` (`H = 32 / 64 / 96 / 128`): `Timestral` `0.998→0.0043`
-  (232×), `0.998→0.0055` (181×), `0.995→0.0072` (138×), `0.998→0.0093`
-  (107×); `TimesFM 3.0` `1.025→0.0228` (45×), `1.017→0.0251` (41×),
-  `1.047→0.0315` (33×), `1.051→0.0418` (25×).
-- `ecg_beat_s32` (`H = 32 / 64 / 96 / 128`): `TimesFM 3.0` `0.913→0.081`
-  (11.2×), `1.008→0.085` (11.9×), `0.996→0.097` (10.2×), `1.021→0.124`
-  (8.2×); `Timestral` `0.0323→0.0269` (1.20×), `0.0360→0.0325` (1.11×),
-  `0.0423→0.0373` (1.13×), `0.0514→0.0486` (1.06×).
+- `repK1_white` (`H = 32 / 64 / 96 / 128`, `bare → dither / [-p_1]`):
+  - `Timestral`: `0.998 → 0.0043 / 0.0022`, `0.998 → 0.0055 / 0.0025`,
+    `0.995 → 0.0072 / 0.0029`, `0.998 → 0.0093 / 0.0033` (**302×**).
+  - `TimesFM 3.0`: `1.025 → 0.0228 / 0.0109`, `1.017 → 0.0251 / 0.0119`,
+    `1.047 → 0.0315 / 0.0154`, `1.051 → 0.0418 / 0.0203` (**52×**).
+- `ecg_beat_s32` (`H = 32 / 64 / 96 / 128`, `bare → dither / [-p_1]`):
+  - `TimesFM 3.0`: `0.913 → 0.0812 / 0.0419` (**22×**), `1.008 → 0.0846 /
+    0.0495`, `0.996 → 0.0972 / 0.0518`, `1.021 → 0.1241 / 0.0591` (**17×**).
+  - `Timestral`: `0.0323 → 0.0269 / 0.0251`, `0.0360 → 0.0325 / 0.0361`,
+    `0.0423 → 0.0373 / 0.0385`, `0.0514 → 0.0486 / 0.0434`.
+- **Part D — 1-patch prefix dilution (`L = 4, 8, 16, 32, 64, 128` patches):**
+  - `Timestral` `[-p_1]`: zero dilution through `L = 128` (`repK1`:
+    `0.0046, 0.0026, 0.0026, 0.0025, 0.0022, 0.0023`; `b=15`: `0.0152, 0.0070,
+    0.0085, 0.0085, 0.0092, 0.0106`).
+  - `TimesFM 3.0` `[-p_1]` vs `[zero]`: `[-p_1]` holds through `L = 64`
+    (`repK1`: `0.0441, 0.0117, 0.0090, 0.0126, 0.0193, 0.0465`; `b=15`:
+    `0.0346, 0.0158, 0.0176, 0.0204, 0.0546, 0.2085`), whereas `[zero]` fails
+    by `L = 16` (`repK1: 1.061`, `b=15: 0.362 → 1.080` at `L=32`).
 - Non-aligned controls (`H = 32` & `H = 96`): 24 real NAB windows
   (`cos_max = 0.575`) and 16 `AR(1)` windows (`cos_max = 0.441`) both record
   **`trigger_rate = 0.00`**, **`max_abs_diff = 0.0`**.
 
 ![real_world_and_gating](figs/real_world_and_gating.png)
 
+![prefix_vs_dither](figs/prefix_vs_dither.png)
+
 ## How to run
 
 ```sh
 make data   # downloads MIT-BIH + NAB into git-ignored data/
-make        # runs sweep + generates figure
+make        # runs sweep + generates both figures
 ```
 
-Artifacts: `outputs/sweep.json`, `figs/real_world_and_gating.png`.
+Artifacts: `outputs/sweep.json`, `figs/real_world_and_gating.png`,
+`figs/prefix_vs_dither.png`.

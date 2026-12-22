@@ -1,4 +1,4 @@
-"""Plot Experiment 08: real ECG alignment, both denoising arms, and multi-horizon."""
+"""Plot Experiment 08: real ECG alignment, denoising, gating, and prefix anchor."""
 
 from __future__ import annotations
 
@@ -19,13 +19,7 @@ from retrieval.plotting import (
 )
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--input", type=Path, required=True)
-    parser.add_argument("--output", type=Path, required=True)
-    args = parser.parse_args()
-
-    data = json.loads(args.input.read_text())
+def _plot_real_world(data: dict, out_path: Path) -> None:
     apply_style()
     fig, axes = plt.subplots(1, 3, figsize=(TEXT_WIDTH, 2.65), constrained_layout=True)
 
@@ -42,12 +36,12 @@ def main() -> None:
     )
     ax.plot(
         xs,
-        [ea[f"s{s}"]["timestral"]["gated_nmse"]["median"] for s in xs],
+        [ea[f"s{s}"]["timestral"]["prefix_nmse"]["median"] for s in xs],
         color=MODEL_COLORS["timestral"],
         linestyle="--",
         marker="o",
         markersize=3,
-        label="Timestral + gated DC",
+        label="Timestral + [-p1]",
     )
     ax.plot(
         xs,
@@ -60,18 +54,27 @@ def main() -> None:
         xs,
         [ea[f"s{s}"]["timesfm3"]["gated_nmse"]["median"] for s in xs],
         color=MODEL_COLORS["ciproto"],
+        linestyle=":",
+        marker="^",
+        markersize=3.5,
+        label="TimesFM 3.0 + dither",
+    )
+    ax.plot(
+        xs,
+        [ea[f"s{s}"]["timesfm3"]["prefix_nmse"]["median"] for s in xs],
+        color=INK,
         linestyle="--",
         marker="s",
         markersize=3,
-        label="TimesFM 3.0 + gated rand",
+        label="TimesFM 3.0 + [-p1]",
     )
     ax.set_yscale("log")
-    ax.set_ylim(8e-3, 7.0)
+    ax.set_ylim(8e-3, 12.0)
     ax.set_xticks(xs)
     ax.set_xlabel("Samples per heartbeat $s$")
     ax.set_ylabel("Median NMSE (MIT-BIH ECG)")
     ax.set_title("A. Real ECG $s=32$ backfire")
-    ax.legend(loc="upper left", fontsize=5.1)
+    ax.legend(loc="upper left", fontsize=4.8)
 
     # Panel B: Both denoising arms (pulse_comb_s32 + ecg_beat_s32)
     ax = axes[1]
@@ -140,7 +143,7 @@ def main() -> None:
     ax.set_title("B. Denoising sweep (pulse & ECG)")
     ax.legend(loc="lower left", fontsize=4.8)
 
-    # Panel C: Multi-patch horizon H=32..128 (all 4 model x signal arms)
+    # Panel C: Multi-patch horizon H=32..128
     ax = axes[2]
     mh_r = data["multi_horizon"]["repK1_white"]
     mh_e = data["multi_horizon"]["ecg_beat_s32"]
@@ -157,16 +160,16 @@ def main() -> None:
         hs,
         [mh_e[f"H{h}"]["timesfm3"]["gated"]["median"] for h in hs],
         color=ACCENT,
-        marker="s",
-        label="ECG TimesFM3 gated",
+        linestyle="--",
+        marker="^",
+        label="ECG TimesFM3 dither",
     )
     ax.plot(
         hs,
-        [mh_r[f"H{h}"]["timesfm3"]["gated"]["median"] for h in hs],
-        color=MODEL_COLORS["ciproto"],
-        linestyle="--",
-        marker="^",
-        label="repK1 TimesFM3 gated",
+        [mh_e[f"H{h}"]["timesfm3"]["prefix"]["median"] for h in hs],
+        color=INK,
+        marker="s",
+        label="ECG TimesFM3 [-p1]",
     )
     ax.plot(
         hs,
@@ -178,20 +181,94 @@ def main() -> None:
     )
     ax.plot(
         hs,
-        [mh_r[f"H{h}"]["timestral"]["gated"]["median"] for h in hs],
+        [mh_r[f"H{h}"]["timestral"]["prefix"]["median"] for h in hs],
         color=MODEL_COLORS["timestral"],
         marker="o",
-        label="repK1 Timestral gated",
+        label="repK1 Timestral [-p1]",
     )
     ax.set_yscale("log")
-    ax.set_ylim(2e-3, 3.5)
+    ax.set_ylim(1.5e-3, 3.5)
     ax.set_xticks(hs)
     ax.set_xlabel("Forecast horizon $H$ (samples)")
     ax.set_ylabel("Median NMSE")
     ax.set_title("C. Multi-patch $H=32$–$128$")
-    ax.legend(loc="center left", bbox_to_anchor=(0.01, 0.62), fontsize=4.8)
+    ax.legend(loc="center left", bbox_to_anchor=(0.01, 0.69), fontsize=4.8)
 
-    save_figure(fig, args.output)
+    save_figure(fig, out_path)
+
+
+def _plot_prefix_vs_dither(data: dict, out_path: Path) -> None:
+    apply_style()
+    fig, axes = plt.subplots(1, 2, figsize=(TEXT_WIDTH, 2.55), constrained_layout=True)
+
+    pd = data["prefix_dilution"]
+    ls = [4, 8, 16, 32, 64, 128]
+
+    for ax, sname, title in (
+        (axes[0], "repK1_white", "A. 1-patch prefix dilution (repK1 white)"),
+        (axes[1], "b15", "B. 1-patch prefix dilution (Nyquist b=15)"),
+    ):
+        ax.plot(
+            ls,
+            [pd["timestral"][sname][f"L{n}"]["bare"]["median"] for n in ls],
+            color=MUTED,
+            linestyle=":",
+            marker="o",
+            label="Timestral bare",
+        )
+        ax.plot(
+            ls,
+            [pd["timestral"][sname][f"L{n}"]["neg_first"]["median"] for n in ls],
+            color=MODEL_COLORS["timestral"],
+            marker="o",
+            label="Timestral + [-p1]",
+        )
+        ax.plot(
+            ls,
+            [pd["timesfm3"][sname][f"L{n}"]["bare"]["median"] for n in ls],
+            color=ACCENT,
+            linestyle=":",
+            marker="s",
+            label="TimesFM 3.0 bare",
+        )
+        ax.plot(
+            ls,
+            [pd["timesfm3"][sname][f"L{n}"]["zero"]["median"] for n in ls],
+            color="#CC79A7",
+            linestyle="--",
+            marker="^",
+            label="TimesFM 3.0 + [zero]",
+        )
+        ax.plot(
+            ls,
+            [pd["timesfm3"][sname][f"L{n}"]["neg_first"]["median"] for n in ls],
+            color=MODEL_COLORS["ciproto"],
+            marker="s",
+            label="TimesFM 3.0 + [-p1]",
+        )
+        ax.set_xscale("log", base=2)
+        ax.set_yscale("log")
+        ax.set_xticks(ls)
+        ax.set_xticklabels([str(n) for n in ls])
+        ax.set_ylim(1.5e-3, 4.0)
+        ax.set_xlabel("Context length $L$ (patches)")
+        ax.set_ylabel("Median NMSE")
+        ax.set_title(title)
+        if sname == "repK1_white":
+            ax.legend(loc="center", bbox_to_anchor=(0.62, 0.45), fontsize=5.6)
+
+    save_figure(fig, out_path)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--input", type=Path, required=True)
+    parser.add_argument("--output-dir", type=Path, required=True)
+    args = parser.parse_args()
+
+    data = json.loads(args.input.read_text())
+    _plot_real_world(data, args.output_dir / "real_world_and_gating.png")
+    _plot_prefix_vs_dither(data, args.output_dir / "prefix_vs_dither.png")
 
 
 if __name__ == "__main__":
