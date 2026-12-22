@@ -36,6 +36,13 @@
   SSM + alternating `alt`, shared everything else), notched pretraining
   samplers in `data.py`, mixture corpus in `corpus.py`; `05_toy_pretraining`
   has smoke/pretrain/evaluate scripts (micro-run verified, full runs pending).
+- Experiment 03 (`experiments/03_recall_cliff/`) complete: the recall cliff
+  does NOT exist — falsification criterion met. Timestral extrapolates both
+  arms (b7/b8 + 1/M) to NMSE ~0.005–0.01 already at L=2 for all M, no step
+  at L=M+1, no arm contrast → pure-tone continuation is parametric
+  (frequency-complete from 2 patches), not n-gram retrieval. ci-proto shows
+  smooth charging with an unexplained b8-vs-b7 asymmetry at short L (up to
+  ~18×). Implication: exp04 LCM cliff likely only in oov arms.
 - Exp 4 full sweep written (`04_lcm_cliff/scripts/sweep.py`): 4 arms crossing
   in-vocab vs OOV base bands × LCM 15/20, oracle_ls reference, not run yet.
 - Exp 6 scripts written (not run): `alignment.py` (adjacent-cosine trigger +
