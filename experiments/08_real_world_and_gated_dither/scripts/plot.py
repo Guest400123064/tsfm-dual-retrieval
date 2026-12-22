@@ -244,7 +244,22 @@ def _plot_prefix_vs_dither(data: dict, out_path: Path) -> None:
             [pd["timesfm3"][sname][f"L{n}"]["neg_first"]["median"] for n in ls],
             color=MODEL_COLORS["ciproto"],
             marker="s",
-            label="TimesFM 3.0 + [-p1]",
+            label="TimesFM 3.0 + 1×[-p1]",
+        )
+        prop_ys = [
+            pd["timesfm3"][sname][f"L{n}"].get(
+                "neg_ratio_32", pd["timesfm3"][sname][f"L{n}"]["neg_first"]
+            )["median"]
+            for n in ls
+        ]
+        ax.plot(
+            ls,
+            prop_ys,
+            color=INK,
+            linestyle="-.",
+            marker="d",
+            markersize=3.5,
+            label="TimesFM 3.0 + (L/32)×[-p1]",
         )
         ax.set_xscale("log", base=2)
         ax.set_yscale("log")
@@ -255,7 +270,7 @@ def _plot_prefix_vs_dither(data: dict, out_path: Path) -> None:
         ax.set_ylabel("Median NMSE")
         ax.set_title(title)
         if sname == "repK1_white":
-            ax.legend(loc="center", bbox_to_anchor=(0.62, 0.45), fontsize=5.6)
+            ax.legend(loc="center", bbox_to_anchor=(0.62, 0.56), fontsize=5.5)
 
     save_figure(fig, out_path)
 

@@ -476,11 +476,35 @@ def main() -> None:
                         kind="zero",
                     ),
                 )
-                prefix_dilution[mname][sname][f"L{n_patches}"] = {
+                entry_d: dict[str, object] = {
                     "bare": _nmse_stats(pb, ly),
                     "neg_first": _nmse_stats(pn, ly),
                     "zero": _nmse_stats(pz, ly),
                 }
+                if mname == "timesfm3" and n_patches >= 32:
+                    p32 = cached_array(
+                        cache_dir,
+                        f"v2_{mname}_dil_{sname}_L{n_patches}_neg_r32",
+                        lambda lx=lx, mn=mname, md=model: prefix_anchor_forecast(
+                            lambda a: forecast(mn, md, a, batch=16, horizon=PATCH),
+                            lx,
+                            kind="neg_first",
+                            ratio=1 / 32,
+                        ),
+                    )
+                    p16 = cached_array(
+                        cache_dir,
+                        f"v2_{mname}_dil_{sname}_L{n_patches}_neg_r16",
+                        lambda lx=lx, mn=mname, md=model: prefix_anchor_forecast(
+                            lambda a: forecast(mn, md, a, batch=16, horizon=PATCH),
+                            lx,
+                            kind="neg_first",
+                            ratio=1 / 16,
+                        ),
+                    )
+                    entry_d["neg_ratio_32"] = _nmse_stats(p32, ly)
+                    entry_d["neg_ratio_16"] = _nmse_stats(p16, ly)
+                prefix_dilution[mname][sname][f"L{n_patches}"] = entry_d
             print(
                 f"  dil {mname:9s} {sname:11s} L16/64/128 neg="
                 f"{prefix_dilution[mname][sname]['L16']['neg_first']['median']:.4f}/"

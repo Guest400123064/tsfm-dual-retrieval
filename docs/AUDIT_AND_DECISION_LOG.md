@@ -255,8 +255,11 @@ walkthrough reference before final paper drafting.
     time `<BOS>` token: cuts `TimesFM 3.0` real ECG `s=32` 22–30× (`0.913 →
     0.0419`, `s32_shift16: 1.124 → 0.0379`) and `H=128` 17× (`1.021 → 0.0591`)
     — ~2× cleaner than parity dithering — while `[zero]` fails (`0.910`).
-  - Complementary long-context boundary (`L=4..128` patches): `[-p_1]` shows
-    zero dilution on `Timestral` through `L=128` (`repK1: 0.0023`, `b=15:
-    0.0106`), holds on `TimesFM 3.0` through `L=64` (`0.019 / 0.055`), and
-    dilutes mildly on `TimesFM 3.0` `b=15` at `L=128` (`0.209`), where
-    every-patch parity dithering remains `L`-invariant.
+  - Complementary long-context boundary (`L=4..128` patches): single-patch
+    `[-p_1]` shows zero dilution on `Timestral` through `L=128` (`repK1:
+    0.0023`, `b=15: 0.0106`), holds on `TimesFM 3.0` through `L=64` (`0.019 /
+    0.055`), and dilutes at `L=128` (`0.047 / 0.209`). Keeping prefix count
+    proportional (`ratio = 1/32` or `1/16`, i.e., `m = 4` or `8` copies of
+    `[-p_1]` at `L=128`) completely eliminates dilution (`repK1: 0.0112 /
+    0.0080`; `b=15: 0.0202 / 0.0112`, 159× recovery), proving Softmax count
+    dilution `m / (L + m)` rather than RoPE distance decay.

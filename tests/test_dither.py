@@ -197,3 +197,14 @@ def test_prefix_anchor_preserves_stats_and_antiphase():
     )
     np.testing.assert_array_equal(trig, [True, False])
     np.testing.assert_array_equal(out_g, x_mix[:, -32:])
+
+    # Proportional prefix ratio: L=64 with ratio=1/32 -> m=2 prepended patches.
+    x_long = np.tile(p[:1], (1, 64)).astype(np.float32)
+    long_seen = []
+    prefix_anchor_forecast(
+        lambda a: (long_seen.append(a.shape[1]), a[:, -32:])[1],
+        x_long,
+        ratio=1 / 32,
+        patch=32,
+    )
+    assert long_seen[0] == (64 + 2) * 32

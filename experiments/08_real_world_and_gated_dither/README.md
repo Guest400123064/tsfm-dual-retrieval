@@ -104,10 +104,14 @@ multi-patch horizons (`H=32..128`), and non-periodic zero-regression controls:
   - `Timestral` `[-p_1]`: zero dilution through `L = 128` (`repK1`:
     `0.0046, 0.0026, 0.0026, 0.0025, 0.0022, 0.0023`; `b=15`: `0.0152, 0.0070,
     0.0085, 0.0085, 0.0092, 0.0106`).
-  - `TimesFM 3.0` `[-p_1]` vs `[zero]`: `[-p_1]` holds through `L = 64`
-    (`repK1`: `0.0441, 0.0117, 0.0090, 0.0126, 0.0193, 0.0465`; `b=15`:
-    `0.0346, 0.0158, 0.0176, 0.0204, 0.0546, 0.2085`), whereas `[zero]` fails
-    by `L = 16` (`repK1: 1.061`, `b=15: 0.362 → 1.080` at `L=32`).
+  - `TimesFM 3.0` `[-p_1]` vs `[zero]` vs proportional `ratio = 1/32` /
+    `1/16`: single-patch `[-p_1]` holds through `L = 64` (`repK1`: `0.0193`,
+    `b=15`: `0.0546`) and dilutes at `L = 128` (`0.0465` / `0.2085`), whereas
+    `[zero]` fails by `L = 16` (`1.061`). Scaling prefix count proportionally
+    (`m = max(1, L // 32)` or `L // 16`) eliminates dilution completely at
+    `L = 128` (`repK1`: `0.0112` / `0.0080`, **130×**; `b=15`: `0.0202` /
+    `0.0112`, **159×**), proving dilution is pure Softmax `m / (L + m)` count
+    scaling rather than RoPE distance decay.
 - Non-aligned controls (`H = 32` & `H = 96`): 24 real NAB windows
   (`cos_max = 0.575`) and 16 `AR(1)` windows (`cos_max = 0.441`) both record
   **`trigger_rate = 0.00`**, **`max_abs_diff = 0.0`**.

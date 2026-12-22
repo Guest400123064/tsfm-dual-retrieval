@@ -156,26 +156,37 @@ def prefix_anchor_forecast(
     x: np.ndarray,
     kind: str = "neg_first",
     patch: int = PATCH,
+    n_prefix: int | None = None,
+    ratio: float = 0.0,
 ) -> np.ndarray:
-    """Prepend one synthetic ``<BOS>`` patch to break zero-IDF without subtraction.
+    """Prepend synthetic ``<BOS>`` patch(es) to break zero-IDF without subtraction.
 
     - ``"neg_first"`` (default): reflects the first patch around the context
       mean (``2*mu - p_1``), preserving global mean/variance while giving
       maximal anti-phase contrast (``cos = -1``) against identical patches.
-    - ``"zero"``: prepends a zero patch (control).
+    - ``"zero"``: prepends zero patch(es) (control).
+    - ``n_prefix`` or ``ratio`` (e.g. ``1/32``): scales prefix count with
+      context length ``L`` (``max(1, round(L * ratio))``) to eliminate
+      Softmax ``1/(L+1)`` count dilution on long contexts.
     """
     x = np.asarray(x, dtype=np.float32)
     if x.ndim != 2 or x.shape[1] < patch or x.shape[1] % patch != 0:
         raise ValueError(
             "x must be 2D with positive context length a multiple of patch"
         )
+    n_ctx = x.shape[1] // patch
+    if n_prefix is None:
+        n_prefix = max(1, round(n_ctx * ratio)) if ratio > 0.0 else 1
+    if n_prefix <= 0:
+        raise ValueError("n_prefix must be positive")
     if kind == "neg_first":
         mu = x.mean(axis=1, keepdims=True)
-        pref = (2.0 * mu - x[:, :patch]).astype(np.float32)
+        one = (2.0 * mu - x[:, :patch]).astype(np.float32)
     elif kind == "zero":
-        pref = np.zeros((len(x), patch), dtype=np.float32)
+        one = np.zeros((len(x), patch), dtype=np.float32)
     else:
         raise ValueError(f"unknown prefix kind: {kind}")
+    pref = np.tile(one, (1, n_prefix)) if n_prefix > 1 else one
     return np.asarray(predict_fn(np.concatenate([pref, x], axis=1)), dtype=np.float32)
 
 
@@ -186,8 +197,10 @@ def gated_prefix_anchor_forecast(
     kind: str = "neg_first",
     patch: int = PATCH,
     horizon: int = PATCH,
+    n_prefix: int | None = None,
+    ratio: float = 0.0,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Prepend a synthetic ``<BOS>`` patch only to rows above ``threshold`` cosine."""
+    """Prepend synthetic ``<BOS>`` patch(es) only to rows above ``threshold`` cosine."""
     x = np.asarray(x, dtype=np.float32)
     triggered = adjacent_patch_cosine(x, patch=patch) >= threshold
     out = np.empty((len(x), horizon), dtype=np.float32)
@@ -195,6 +208,11 @@ def gated_prefix_anchor_forecast(
         out[~triggered] = np.asarray(predict_fn(x[~triggered]), dtype=np.float32)
     if np.any(triggered):
         out[triggered] = prefix_anchor_forecast(
-            predict_fn, x[triggered], kind=kind, patch=patch
+            predict_fn,
+            x[triggered],
+            kind=kind,
+            patch=patch,
+            n_prefix=n_prefix,
+            ratio=ratio,
         )
     return out, triggered
