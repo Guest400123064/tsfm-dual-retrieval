@@ -22,6 +22,15 @@ def carrier_pattern(kind: str, patch: int = PATCH, seed: int = 0) -> np.ndarray:
     raise ValueError(f"unknown carrier kind: {kind}")
 
 
+def per_row_rand_patterns(n_rows: int, patch: int = PATCH, seed: int = 0) -> np.ndarray:
+    """Draw ``n_rows`` independent zero-mean unit-RMS random patch templates."""
+    rng = np.random.default_rng(seed)
+    v = rng.standard_normal((n_rows, patch))
+    v = v - v.mean(axis=1, keepdims=True)
+    rms = np.sqrt(np.mean(v**2, axis=1, keepdims=True))
+    return v / np.maximum(rms, 1e-8)
+
+
 def alternating_carrier(
     n_samples: int,
     pattern: np.ndarray,
@@ -48,10 +57,10 @@ def dither_forecast(
 ) -> np.ndarray:
     """Inject a parity carrier into ``x`` and subtract it post-forecast.
 
-    ``patterns`` optionally supplies per-row ``(N, patch)`` templates (used to
-    average across distinct random patterns). ``subtract_sign`` controls the
-    post-forecast subtraction (``1.0`` normal, ``0.0`` no-subtract ablation,
-    ``-1.0`` wrong-sign ablation).
+    When ``kind == "rand"`` and ``patterns is None``, draws an independent
+    zero-mean unit-RMS pattern per row using ``seed``. ``subtract_sign``
+    controls post-forecast subtraction (``1.0`` normal, ``0.0`` no-subtract
+    ablation, ``-1.0`` wrong-sign ablation).
     """
     x = np.asarray(x, dtype=np.float32)
     if x.ndim != 2 or x.shape[1] == 0 or x.shape[1] % patch != 0:
@@ -64,6 +73,9 @@ def dither_forecast(
         return np.asarray(predict_fn(x), dtype=np.float32)
 
     n_ctx_patches = x.shape[1] // patch
+    if patterns is None and kind == "rand":
+        patterns = per_row_rand_patterns(len(x), patch=patch, seed=seed)
+
     if patterns is not None:
         pats = np.asarray(patterns, dtype=np.float64)
         if pats.shape != (len(x), patch):
@@ -110,11 +122,13 @@ def gated_dither_forecast(
     horizon: int = PATCH,
     scale_by_std: bool = True,
     seed: int = 0,
+    patterns: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Apply parity-carrier dithering only to rows exceeding ``threshold`` cosine.
 
-    Rows below ``threshold`` pass straight through ``predict_fn`` untouched
-    (exact zero degradation on non-aligned / aperiodic series).
+    Rows below ``threshold`` pass straight through ``predict_fn`` untouched.
+    For ``kind == "rand"`` without explicit ``patterns``, draws an independent
+    unit-RMS pattern per triggered row via ``per_row_rand_patterns``.
     """
     x = np.asarray(x, dtype=np.float32)
     triggered = adjacent_patch_cosine(x, patch=patch) >= threshold
@@ -122,6 +136,7 @@ def gated_dither_forecast(
     if np.any(~triggered):
         out[~triggered] = np.asarray(predict_fn(x[~triggered]), dtype=np.float32)
     if np.any(triggered):
+        sub_pats = None if patterns is None else np.asarray(patterns)[triggered]
         out[triggered] = dither_forecast(
             predict_fn,
             x[triggered],
@@ -131,5 +146,6 @@ def gated_dither_forecast(
             horizon=horizon,
             scale_by_std=scale_by_std,
             seed=seed,
+            patterns=sub_pats,
         )
     return out, triggered

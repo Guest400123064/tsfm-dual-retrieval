@@ -126,23 +126,30 @@ walkthrough reference before final paper drafting.
        `no_subtract`/`wrong_sign` ablations + measured DC pass-through gain
        (`0.901–0.986`), and expanded `tests/test_dither.py` to 20 tests.
 
-## 6. Multi-Model Discovery (Pre-Must-Do 1 Smoke Test)
+## 6. Multi-Model Discovery & Exp 06 (`experiments/06_multimodel_replication/`)
 
 - **Pivot from TimesFM 2.5 to `google/timesfm-3.0-pytorch` (2026-08) +
   `amazon/chronos-2` (`P=16`):**
   - `TimesFM 3.0` (`P=32`, 20L causal RoPE, no value-stream pos/sink) replicates
-    the full `K=1` deadlock (`1.04`) vs `K=2..32` (`0.009–0.011`) dissociation
-    and has a **5–10× wider cold-start basin** than Timestral (still deadlocked
-    at 50% `iid` noise!). Zero-mean `rand(1.0)` parity dithering cuts `b=15`
-    from `1.78 → 0.031` (57×) and `repK1` from `1.08 → 0.0225` (48×), revealing
-    that carrier choice interacts with model normalization/detrending.
-  - `Chronos-2` (`P=16`, RoPE) is **completely immune to `K=1` zero-IDF
-    (`0.0005–0.0026`)** while still showing the exact `L = M + 1` 1-gram motif
-    cliff (`L=8: 1.001 → L=9: 0.015`). Source inspection & direct ablation
-    caught an initial wrong assumption: zeroing `context_time_enc` alone does
-    NOT break `K=1` (`0.0021 → 0.0023`), because Chronos-2 is a **bidirectional
-    T5 encoder with a `reg_token` + masked future patch tokens** (masking
-    `reg_token` jumps both `K=1` to `0.198` and `K=2` to `0.123`).
+    the full `K=1` deadlock (`1.043`) vs `K=2..32` (`0.0096–0.0152`)
+    dissociation and has a wider cold-start basin than Timestral (~5–8× `iid`,
+    ~5–10× `slow b=0.37`, ~2.5–5× `linear_ramp`; still deadlocked at 50% `iid`
+    noise). Per-row zero-mean `rand(1.0)` parity dithering cuts `b=15` from
+    `1.7062 → 0.0269` (63×) and `repK1` from `1.0806 → 0.0197` (55×).
+  - `Chronos-2` (native `P=16`, RoPE) is immune to `K=1` zero-IDF
+    (`0.0019–0.0032`) while retaining the exact `L = M + 1` 1-gram motif cliff
+    (`L=8: 1.002 → L=9: 0.0123`). Source inspection & ablation caught an initial
+    wrong assumption: zeroing `context_time_enc` alone does NOT break `K=1`
+    (`0.0023 → 0.0025`), whereas masking `reg_token` degrades **both** `K=1`
+    (85×, `0.196`) and `K=2` (58×, `0.133`) — global routing degradation in a
+    bidirectional T5 encoder rather than a `K=1`-specific effect.
+- **Audit #3 (`agent-8`) fixes applied to Exp 06:**
+  - Clarified `forecast_timesfm3_diagonal` blocks attention routing only (while
+    cumulative RevIN / linear detrending remain active).
+  - Fixed pass-through gain estimator from `(pred_dither - y)` to unbiased
+    `(pred_dither - pred_bare)` (`rand` gain `0.876–0.922`, `DC` `0.958–1.001`).
+  - Corrected exact orthogonal contagion ratios from rounded 25×/18× to exact
+    **20.5× / 14.4×**, and qualified `Chronos-2` as native `P=16` grid.
 
 ## 7. Exp 07 Controlled Pretraining — Early Smoke-Test Catch
 
@@ -177,11 +184,49 @@ walkthrough reference before final paper drafting.
   initial moving-average pre-smoothing test (`w = 3, 5, 7`) blunted the sharp
   spike in the input itself, confounding waveform distortion with zero-IDF
   deadlock when scored against unsmoothed targets.
-- **Fix:** Replaced with a **distortion-free denoising sweep** attenuating
-  paired additive Gaussian noise (`σ: 0.50 → 0.30 → 0.15 → 0.05 → 0.00`) at
-  zero waveform distortion. On `pulse_comb_s32`, cleaning the last 15% of noise
-  makes bare `Timestral` **123× worse** (`0.0084 → 1.0324`), whereas gated `DC`
-  improves monotonically to `0.0082` (126× gain) and gated `rand` keeps
-  `TimesFM 3.0` at `0.0338` vs bare `1.0324` (31× gain). Multi-patch horizons
-  `H=32..128` sustain 10–107× recovery, and 24 real NAB + 16 `AR(1)` windows
-  confirm exact 0.0% trigger rate (`max_abs_diff = 0.0`).
+## 9. Clean-Context Audit #3 (`agent-8`) & Fixes to Exp 07 v2 + Exp 08
+
+- **Exp 07 v1 critical gaps caught by `agent-8`:**
+  1. Training `n_patches=16` and eval `n_ctx = max(16, 3K)` were divisible by
+     `K ∈ {1,2,4,8,16}`, making the target always `cyc[0]` and always at
+     relative lag 15; train normalized whole cycles while eval normalized per
+     32-sample patch; `K=8, 16` evaluated beyond training context length 16.
+  2. `ComplexLinearSSM` had ~2× fewer params/layer than `CausalRoPEAttention`
+     and lacked input-dependent gating (fixed LTI).
+- **Fixes shipped in Exp 07 v2 (`src/retrieval/toy.py`, `experiments/07_controlled_pretraining/`):**
+  - Replaced `ComplexLinearSSM` with parameter-matched `GatedComplexSSM`
+    (`437,408` vs `436,896` params, 0.12% diff; input-dependent gate).
+  - Added 5th mixer `hybrid_bos` (`1L GatedComplexSSM + 1L RoPE + <BOS>`) and
+    expanded to 4 carved notches (`notch5 / 7 / 8 / 11`) × 3 seeds.
+  - Unified per-patch normalization in train & eval, non-divisor random-phase
+    training motifs `K ∈ {2..7}`, and fixed `L = 16` evaluation across
+    `K ∈ {1..7}` (zero `cyc[0]`, lag-15, or length-extrapolation confounds).
+  - Aligned Makefile defaults (`STEPS=3000`, `BATCH=128`, `SEEDS="0 1 2"`) with
+    the run artifact.
+- **Exp 08 critical gaps caught by `agent-8` & fixed:**
+  - Switched MIT-BIH `med_rr` to normal-beat annotations only and stratified 4
+    windows across each full record; sliced all `s ∈ {28, 30, 32, 34, 36}` from
+    canonical beat boundary 0 (plus half-beat phase control `s32_shift16`, where
+    `TimesFM 3.0` collapses even harder to `1.1238 → 0.0506`), unifying the
+    exact `s=32` dataset across Parts A/B/C.
+  - Renamed `_peak_ratio` honestly to `ptp_ratio` (peak-to-peak range ratio).
+  - Fixed `gated_dither_forecast` (`src/retrieval/dither.py`) to draw true
+    independent per-row `rand` patterns + added unit test.
+  - Reported **both** denoising arms (`pulse_comb_s32` and `ecg_beat_s32`):
+    clinical ECG does not trigger Timestral backfire (`0.054 → 0.032`) while
+    wide-basin `TimesFM 3.0` stays trapped (`0.90–1.00`); added narrow-basin
+    `threshold = 0.985` check showing how matching gate threshold to basin width
+    eliminates early-trigger regret on noisy periodic series.
+
+## 10. Exp 09 — Circle Map Ceiling (`experiments/09_circle_map_ceiling/`)
+
+- **Falsification of original H3 prediction:** On a near-iso-spectral Circle
+  Map (`b = 2.37`, `m ∈ {0,1,2,3}`, `beta ∈ {0.15, 0.30, 0.45}`, `96.3–99.998%`
+  carrier power, ~37 observed orbits over 512 samples), all four models beat the
+  `local_const_freq` baseline in 35/36 cells (up to **123×**, Timestral
+  `2.38e-4` vs `2.94e-2`), while remaining 8–700× above the `harmonic_oracle`.
+- **Diagnosis & framing:** Over 37 complete orbits, a 1D Circle Map waveform is
+  a fixed-period wave with 0.1–3.6% 2nd/3rd harmonic distortion, which all four
+  TSFMs capture via multi-harmonic extrapolation (consistent with Exp 04).
+  Logged honestly in `docs/README.md` Diagnostic G as a positive capability
+  boundary contrasting with `K=1` / large-`K` routing pathologies.

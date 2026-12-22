@@ -377,13 +377,19 @@ def _run_exp05_timesfm3(tfm, cache_dir: Path) -> dict:
                 )
             )
 
-    # Ablations for DC (eps=1.5) and per-row rand (eps=1.0)
+    # Ablations for DC (eps=1.5) and per-row rand (eps=1.0); unbiased carrier
+    # pass-through gain computed from (pred_dither_nosub - pred_bare).
     ablations: dict[str, dict] = {}
     for tname in ("repK1_white", "b15", "0.7b4+0.3b15", "b4.25_healthy"):
         sig = dither_targets[tname]
         x = sig[:, :CONTEXT].astype(np.float32)
         y = sig[:, CONTEXT:].astype(np.float32)
         ctx_std = x.std(axis=1)
+        pred_bare = cached_array(
+            cache_dir,
+            f"exp05_tfm3_dither_dc_{tname}_0.00",
+            lambda x=x: forecast("timesfm3", tfm, x, batch=16, horizon=HORIZON),
+        )
         pred_dc_ns = cached_array(
             cache_dir,
             f"exp05_tfm3_ablate_dc_nosub_{tname}_1.50",
@@ -397,7 +403,9 @@ def _run_exp05_timesfm3(tfm, cache_dir: Path) -> dict:
             ),
         )
         delta_dc = (1.5 * ctx_std)[:, None]
-        gain_dc = float(np.median(np.mean(pred_dc_ns - y, axis=1) / (1.5 * ctx_std)))
+        gain_dc = float(
+            np.median(np.mean(pred_dc_ns - pred_bare, axis=1) / (1.5 * ctx_std))
+        )
 
         pred_rd_ns = cached_array(
             cache_dir,
@@ -415,7 +423,8 @@ def _run_exp05_timesfm3(tfm, cache_dir: Path) -> dict:
         delta_rd = (1.0 * ctx_std)[:, None] * rand_patterns
         gain_rd = float(
             np.median(
-                np.mean((pred_rd_ns - y) * rand_patterns, axis=1) / (1.0 * ctx_std)
+                np.mean((pred_rd_ns - pred_bare) * rand_patterns, axis=1)
+                / (1.0 * ctx_std)
             )
         )
         ablations[tname] = {

@@ -13,9 +13,11 @@ import torch.nn.functional as F
 
 from retrieval.data import PATCH
 
+NOTCH5 = (4.75, 5.5)
 NOTCH7 = (6.75, 7.5)
 NOTCH8 = (7.75, 8.5)
-MIXERS = ("rope", "ssm", "rope_bos", "hybrid")
+NOTCH11 = (10.75, 11.5)
+MIXERS = ("rope", "ssm", "rope_bos", "hybrid", "hybrid_bos")
 
 
 class SwiGLU(nn.Module):
@@ -82,31 +84,38 @@ class CausalRoPEAttention(nn.Module):
         return self.out(out.transpose(1, 2).reshape(b, n, d))
 
 
-class ComplexLinearSSM(nn.Module):
-    r"""Unnormalized complex diagonal linear recurrence:
-    :math:`s_t = \rho e^{i\theta} s_{t-1} + u_t`, :math:`y_t = \mathrm{Re}(s_t)`.
+class GatedComplexSSM(nn.Module):
+    r"""Parameter-matched gated complex diagonal linear recurrence.
+
+    Matches ``CausalRoPEAttention`` parameter count (~4 * D^2 per layer):
+    ``in_proj`` produces ``(u_re, u_im, gate)`` (3 * D^2) and ``out_proj``
+    projects the real state readout (D^2). Under constant input the input gate
+    is constant and the unnormalized state charges geometrically to a fixed
+    point, breaking Proposition 1's ``L = 1`` degeneracy.
     """
 
     def __init__(self, dim: int) -> None:
         super().__init__()
-        self.in_proj = nn.Linear(dim, dim)
-        self.out_proj = nn.Linear(dim, dim)
-        self.log_rho = nn.Parameter(torch.full((dim,), 2.0))
-        self.theta = nn.Parameter(torch.rand(dim) * math.pi)
+        self.in_proj = nn.Linear(dim, 3 * dim, bias=False)
+        self.out_proj = nn.Linear(dim, dim, bias=False)
+        self.log_rho = nn.Parameter(torch.linspace(0.5, 3.0, dim))
+        self.theta = nn.Parameter(torch.linspace(0.0, math.pi, dim))
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        u = self.in_proj(x)
+        u_re, u_im, gate = self.in_proj(x).chunk(3, dim=-1)
+        g = torch.sigmoid(gate)
+        u_re = g * u_re
+        u_im = g * u_im
         rho = torch.sigmoid(self.log_rho)
         lam_re = rho * torch.cos(self.theta)
         lam_im = rho * torch.sin(self.theta)
-        s_re = torch.zeros_like(u[:, 0])
-        s_im = torch.zeros_like(u[:, 0])
+        s_re = torch.zeros_like(u_re[:, 0])
+        s_im = torch.zeros_like(u_im[:, 0])
         ys = []
-        for step in range(u.shape[1]):
-            s_re, s_im = (
-                lam_re * s_re - lam_im * s_im + u[:, step],
-                lam_im * s_re + lam_re * s_im,
-            )
+        for step in range(u_re.shape[1]):
+            nr = lam_re * s_re - lam_im * s_im + u_re[:, step]
+            ni = lam_im * s_re + lam_re * s_im + u_im[:, step]
+            s_re, s_im = nr, ni
             ys.append(s_re)
         return self.out_proj(torch.stack(ys, dim=1))
 
@@ -125,13 +134,14 @@ class Block(nn.Module):
 
 
 class ToyForecaster(nn.Module):
-    """2-layer controlled patched forecaster isolating the temporal mixer.
+    """Parameter-matched 2-layer patched forecaster isolating the temporal mixer.
 
     ``mixer`` selects one of:
     - ``"rope"``: 2L causal RoPE attention (no value anchor -> Prop. 1 holds)
-    - ``"ssm"``: 2L complex diagonal linear SSM
-    - ``"rope_bos"``: 2L causal RoPE attention + 1 learned BOS/sink token
-    - ``"hybrid"``: Layer 0 complex SSM + Layer 1 causal RoPE attention
+    - ``"ssm"``: 2L gated complex diagonal SSM
+    - ``"rope_bos"``: 2L causal RoPE attention + 1 learned ``<BOS>`` token
+    - ``"hybrid"``: Layer 0 gated complex SSM + Layer 1 causal RoPE attention
+    - ``"hybrid_bos"``: Layer 0 gated complex SSM + Layer 1 RoPE + ``<BOS>``
     """
 
     def __init__(
@@ -149,7 +159,7 @@ class ToyForecaster(nn.Module):
         self.encoder = PatchEmbedding(patch_size, hidden_size)
         self.bos: nn.Parameter | None = (
             nn.Parameter(torch.randn(1, 1, hidden_size) * 0.02)
-            if mixer == "rope_bos"
+            if mixer in ("rope_bos", "hybrid_bos")
             else None
         )
         if mixer in ("rope", "rope_bos"):
@@ -159,12 +169,12 @@ class ToyForecaster(nn.Module):
             ]
         elif mixer == "ssm":
             layer_mixers = [
-                ComplexLinearSSM(hidden_size),
-                ComplexLinearSSM(hidden_size),
+                GatedComplexSSM(hidden_size),
+                GatedComplexSSM(hidden_size),
             ]
         else:
             layer_mixers = [
-                ComplexLinearSSM(hidden_size),
+                GatedComplexSSM(hidden_size),
                 CausalRoPEAttention(hidden_size, num_heads),
             ]
         self.blocks = nn.ModuleList(Block(m, hidden_size) for m in layer_mixers)
@@ -205,6 +215,36 @@ def sample_bands(
     return out[:n]
 
 
+def sample_patch_normalized_motif_cycles(
+    rng: np.random.Generator,
+    n_rows: int,
+    k_values: Sequence[int],
+    n_patches: int = 16,
+    patch: int = PATCH,
+) -> np.ndarray:
+    """Vectorized per-patch normalized white motif cycles with random phase offsets.
+
+    Returns ``(n_rows, (n_patches + 1) * patch)`` where every 32-sample patch
+    has zero mean and unit RMS (matching ``motifs.motif('white')``), and each
+    row starts at a random cyclic offset in ``0..K-1`` so the target patch is
+    never locked to ``cyc[0]`` or a fixed lag.
+    """
+    n_total = n_patches + 1
+    k_max = max(k_values)
+    # Draw (n_rows, k_max, patch) and normalize every individual patch.
+    raw = rng.standard_normal((n_rows, k_max, patch))
+    raw = raw - raw.mean(axis=-1, keepdims=True)
+    rms = np.sqrt(np.mean(raw**2, axis=-1, keepdims=True))
+    bank = raw / np.maximum(rms, 1e-8)
+
+    ks = rng.choice(k_values, size=n_rows)
+    offsets = (rng.random(n_rows) * ks).astype(np.int64)
+    pos = np.arange(n_total)[None, :]
+    idx = (pos + offsets[:, None]) % ks[:, None]
+    seq = bank[np.arange(n_rows)[:, None], idx, :]
+    return seq.reshape(n_rows, n_total * patch)
+
+
 def sample_mixed_batch(
     rng: np.random.Generator,
     batch_size: int,
@@ -212,13 +252,14 @@ def sample_mixed_batch(
     notches: Sequence[tuple[float, float]] = (),
     noise_std: float = 0.25,
     p_motif: float = 0.35,
-    motif_ks: Sequence[int] = (1, 2, 4, 8),
+    motif_ks: Sequence[int] = (2, 3, 4, 5, 6, 7),
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Sample a notched pure-tone + random-motif mixture for next-patch training.
+    """Sample a notched pure-tone + per-patch normalized random-motif batch.
 
     Returns ``(x_in, y_target)`` both shaped ``(batch_size, n_patches * PATCH)``
-    where ``x_in`` has patches ``0..n_patches-1`` and ``y_target`` has the
-    shifted clean targets ``1..n_patches`` (observations carry ``noise_std``).
+    where ``x_in`` has noisy observations ``0..n_patches-1`` and ``y_target``
+    has shifted clean targets ``1..n_patches``. Default ``motif_ks=(2..7)``
+    avoids ``K=1`` shortcuts and non-divisor periods prevent fixed-lag cheats.
     """
     total = (n_patches + 1) * PATCH
     n_motif = round(batch_size * p_motif)
@@ -231,13 +272,9 @@ def sample_mixed_batch(
         2.0 * np.pi * bands[:, None] * u[None, :] / PATCH + phases
     )
 
-    motifs = np.empty((n_motif, total), dtype=np.float64)
-    ks = rng.choice(motif_ks, size=n_motif)
-    for i, k_period in enumerate(ks):
-        raw = rng.standard_normal(int(k_period) * PATCH)
-        raw = (raw - raw.mean()) / max(float(raw.std()), 1e-8)
-        reps = (total + raw.size - 1) // raw.size
-        motifs[i] = np.tile(raw, reps)[:total]
+    motifs = sample_patch_normalized_motif_cycles(
+        rng, n_motif, motif_ks, n_patches=n_patches, patch=PATCH
+    )
 
     clean = np.concatenate([tones, motifs], axis=0)
     obs = clean + (noise_std * rng.standard_normal(clean.shape) if noise_std else 0.0)

@@ -136,3 +136,25 @@ def test_gated_dither_triggers_only_on_aligned_rows():
     # Untriggered row passed unmodified; triggered row recovered via exact inverse.
     np.testing.assert_array_equal(out[1], x[1, -64:-32])
     np.testing.assert_allclose(out[0], x[0, :32], atol=1e-4)
+
+
+def test_gated_dither_rand_uses_distinct_per_row_patterns():
+    rng = np.random.default_rng(5)
+    base = np.tile(rng.standard_normal((1, 32)), (3, 4)).astype(np.float32)
+    captured = []
+
+    def capture_k2(arr: np.ndarray) -> np.ndarray:
+        captured.append(arr.copy())
+        return arr[:, -64:-32]
+
+    out, triggered = gated_dither_forecast(
+        capture_k2, base, eps=0.5, threshold=0.85, kind="rand", seed=7
+    )
+    assert triggered.all()
+    # All 3 identical rows must receive distinct injected random carriers.
+    d0 = captured[0][0, :32] - base[0, :32]
+    d1 = captured[0][1, :32] - base[1, :32]
+    d2 = captured[0][2, :32] - base[2, :32]
+    assert not np.allclose(d0, d1)
+    assert not np.allclose(d1, d2)
+    np.testing.assert_allclose(out, base[:, :32], atol=1e-4)

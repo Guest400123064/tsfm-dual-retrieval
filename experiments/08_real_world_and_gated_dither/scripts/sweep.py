@@ -1,4 +1,4 @@
-"""Exp 08: Real-world alignment/denoising backfire and similarity-gated dithering."""
+"""Exp 08: Real ECG alignment, denoising backfire, and similarity-gated dithering."""
 
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ NAB_FILES = (
     "occupancy_t4013.csv",
 )
 SEED = 42
+GATE_THRESHOLD = 0.85
 
 
 def _nmse_stats(pred: np.ndarray, target: np.ndarray) -> dict[str, float]:
@@ -33,7 +34,8 @@ def _nmse_stats(pred: np.ndarray, target: np.ndarray) -> dict[str, float]:
     return {"median": float(med), "q25": float(q25), "q75": float(q75)}
 
 
-def _peak_ratio(pred: np.ndarray, target: np.ndarray) -> float:
+def _ptp_ratio(pred: np.ndarray, target: np.ndarray) -> float:
+    """Median ratio of predicted peak-to-peak range to target peak-to-peak range."""
     p_amp = np.ptp(pred, axis=1)
     t_amp = np.maximum(np.ptp(target, axis=1), 1e-8)
     return float(np.median(p_amp / t_amp))
@@ -46,32 +48,37 @@ def _resample_1d(sig: np.ndarray, out_len: int) -> np.ndarray:
 
 
 def _load_ecg_beats(
-    n_beats_ctx: int = 20,
-    n_beats_hor: int = 4,
+    n_beats: int = 22,
     windows_per_rec: int = 4,
 ) -> list[tuple[np.ndarray, np.ndarray]]:
-    """Extract clean sinus-rhythm beat windows from MIT-BIH records."""
-    n_total = n_beats_ctx + n_beats_hor
+    """Extract stratified clean sinus-rhythm beat windows across each MIT-BIH record."""
     raw_beats: list[tuple[np.ndarray, np.ndarray]] = []
     for name in ECG_RECORDS:
         rec = wfdb.rdrecord(str(DATA / "mitdb" / name))
         ann = wfdb.rdann(str(DATA / "mitdb" / name), "atr")
         sig = rec.p_signal[:, 0].astype(np.float64)
-        normal = np.isin(ann.symbol, ["N", "L", "R", "j"])
-        samples = ann.sample
-        med_rr = float(np.median(np.diff(samples)))
-        found = 0
-        idx = 20
-        while idx + n_total + 1 < len(samples) and found < windows_per_rec:
-            if normal[idx : idx + n_total + 1].all():
-                b_idx = samples[idx : idx + n_total + 1]
-                rrs = np.diff(b_idx)
-                if np.all((rrs > 0.75 * med_rr) & (rrs < 1.25 * med_rr)):
-                    raw_beats.append((sig, b_idx))
-                    found += 1
-                    idx += n_total + 10
-                    continue
-            idx += 1
+        normal_mask = np.isin(ann.symbol, ["N", "L", "R", "j"])
+        beat_samples = ann.sample[normal_mask]
+        # Compute median RR strictly on normal beat annotations (exclude +, ~, |).
+        med_rr = float(np.median(np.diff(beat_samples)))
+
+        # Collect all valid non-overlapping candidate start indices across the record.
+        valid_starts: list[int] = []
+        idx = 10
+        while idx + n_beats + 1 < len(beat_samples):
+            b_idx = beat_samples[idx : idx + n_beats + 1]
+            rrs = np.diff(b_idx)
+            if np.all((rrs > 0.75 * med_rr) & (rrs < 1.25 * med_rr)):
+                valid_starts.append(idx)
+                idx += n_beats + 5
+            else:
+                idx += 1
+
+        # Stratified selection evenly spanning the record.
+        picks = np.linspace(0, len(valid_starts) - 1, windows_per_rec, dtype=int)
+        for p in picks:
+            st = valid_starts[int(p)]
+            raw_beats.append((sig, beat_samples[st : st + n_beats + 1]))
     return raw_beats
 
 
@@ -80,8 +87,9 @@ def _build_beat_aligned_ecg(
     s_per_beat: int,
     ctx_len: int = 512,
     hor_len: int = 32,
+    phase_shift: int = 0,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Warp each beat individually to ``s_per_beat`` samples, slice ctx+hor."""
+    """Warp each beat to ``s_per_beat`` and slice from canonical beat boundary 0."""
     xs, ys = [], []
     for sig, b_idx in raw_beats:
         pieces = [
@@ -89,9 +97,14 @@ def _build_beat_aligned_ecg(
             for k in range(len(b_idx) - 1)
         ]
         full = np.concatenate(pieces)
-        start = len(full) - (ctx_len + hor_len)
-        win = full[start : start + ctx_len + hor_len]
-        win = (win - win[:ctx_len].mean()) / max(float(win[:ctx_len].std()), 1e-8)
+        win = full[phase_shift : phase_shift + ctx_len + hor_len]
+        if len(win) < ctx_len + hor_len:
+            raise ValueError(
+                f"segment too short ({len(win)}) for s={s_per_beat}, H={hor_len}"
+            )
+        mu = float(win[:ctx_len].mean())
+        sd = max(float(win[:ctx_len].std()), 1e-8)
+        win = (win - mu) / sd
         xs.append(win[:ctx_len])
         ys.append(win[ctx_len:])
     return np.stack(xs).astype(np.float32), np.stack(ys).astype(np.float32)
@@ -143,69 +156,109 @@ def main() -> None:
     args = parser.parse_args()
 
     cache_dir = args.output.parent / "cells"
-    raw_beats = _load_ecg_beats()
+    raw_beats = _load_ecg_beats(n_beats=22, windows_per_rec=4)
+    # Single canonical s=32 beat-aligned ECG dataset reused across Parts A, B, and C.
     ecg_s32_x, ecg_s32_y_long = _build_beat_aligned_ecg(
-        raw_beats, s_per_beat=32, ctx_len=512, hor_len=128
+        raw_beats, s_per_beat=32, ctx_len=512, hor_len=128, phase_shift=0
     )
     nab_x, nab_y = _load_nab_windows()
     ar1_x, ar1_y = _make_stationary_ar1()
 
-    print(f"loaded ECG windows={len(ecg_s32_x)}, NAB={len(nab_x)}, AR1={len(ar1_x)}")
+    print(
+        f"loaded ECG windows={len(ecg_s32_x)} (stratified), "
+        f"NAB={len(nab_x)}, AR1={len(ar1_x)}"
+    )
 
     tim = load_model("timestral")
     tfm = load_model("timesfm3")
 
-    def _run_model(mname: str, model, key: str, x: np.ndarray, horizon: int):
+    def _run_bare(mname: str, model, key: str, x: np.ndarray, horizon: int):
         return cached_array(
             cache_dir,
-            f"{mname}_{key}_H{horizon}",
+            f"v2_{mname}_{key}_bare_H{horizon}",
             lambda: forecast(mname, model, x, batch=16, horizon=horizon),
         )
 
-    # Part A: Beat-aligned MIT-BIH ECG across s in {28, 30, 32, 34, 36}
-    print("=== Part A: Real MIT-BIH beat-aligned ECG across s=28..36 ===")
-    ecg_out: dict[str, dict] = {}
-    for s_per_beat in (28, 30, 32, 34, 36):
-        gx, gy = _build_beat_aligned_ecg(
-            raw_beats, s_per_beat=s_per_beat, ctx_len=512, hor_len=32
+    def _run_gated(
+        mname: str,
+        model,
+        key: str,
+        x: np.ndarray,
+        eps: float,
+        kind: str,
+        threshold: float,
+        horizon: int,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        trig = adjacent_patch_cosine(x) >= threshold
+        pred = cached_array(
+            cache_dir,
+            f"v2_{mname}_{key}_gate_{kind}_t{int(threshold * 1000)}_H{horizon}",
+            lambda: gated_dither_forecast(
+                lambda a: forecast(mname, model, a, batch=16, horizon=horizon),
+                x,
+                eps=eps,
+                threshold=threshold,
+                kind=kind,
+                horizon=horizon,
+                scale_by_std=True,
+                seed=SEED,
+            )[0],
         )
+        return pred, trig
+
+    # Part A: Beat-aligned MIT-BIH ECG from canonical beat boundary 0
+    print("=== Part A: Real MIT-BIH beat-aligned ECG (canonical beat start) ===")
+    ecg_out: dict[str, dict] = {}
+    grid_specs = [
+        ("s28", 28, 0),
+        ("s30", 30, 0),
+        ("s32", 32, 0),
+        ("s32_shift16", 32, 16),
+        ("s34", 34, 0),
+        ("s36", 36, 0),
+    ]
+    for label, s_per_beat, shift in grid_specs:
+        if label == "s32":
+            gx, gy = ecg_s32_x, ecg_s32_y_long[:, :32]
+        else:
+            gx, gy = _build_beat_aligned_ecg(
+                raw_beats,
+                s_per_beat=s_per_beat,
+                ctx_len=512,
+                hor_len=32,
+                phase_shift=shift,
+            )
         cos_med = float(np.median(adjacent_patch_cosine(gx)))
-        ecg_out[f"s{s_per_beat}"] = {"adj_cos_median": cos_med}
+        ecg_out[label] = {"adj_cos_median": cos_med}
         for mname, model, eps, kind in (
             ("timestral", tim, 0.25, "dc"),
             ("timesfm3", tfm, 1.00, "rand"),
         ):
-            p_bare = _run_model(mname, model, f"ecg_beat_s{s_per_beat}_bare", gx, 32)
-            p_gate, trig = gated_dither_forecast(
-                lambda a, mn=mname, md=model: forecast(mn, md, a, batch=16, horizon=32),
-                gx,
-                eps=eps,
-                threshold=0.85,
-                kind=kind,
-                horizon=32,
-                scale_by_std=True,
-                seed=SEED,
+            p_bare = _run_bare(mname, model, f"ecg_{label}", gx, 32)
+            p_gate, trig = _run_gated(
+                mname, model, f"ecg_{label}", gx, eps, kind, GATE_THRESHOLD, 32
             )
-            ecg_out[f"s{s_per_beat}"][mname] = {
+            ecg_out[label][mname] = {
                 "bare_nmse": _nmse_stats(p_bare, gy),
                 "gated_nmse": _nmse_stats(p_gate, gy),
-                "bare_peak_ratio": _peak_ratio(p_bare, gy),
-                "gated_peak_ratio": _peak_ratio(p_gate, gy),
+                "bare_ptp_ratio": _ptp_ratio(p_bare, gy),
+                "gated_ptp_ratio": _ptp_ratio(p_gate, gy),
                 "trigger_rate": float(np.mean(trig)),
             }
-        t_b = ecg_out[f"s{s_per_beat}"]["timestral"]["bare_nmse"]["median"]
-        t_g = ecg_out[f"s{s_per_beat}"]["timestral"]["gated_nmse"]["median"]
-        f_b = ecg_out[f"s{s_per_beat}"]["timesfm3"]["bare_nmse"]["median"]
-        f_g = ecg_out[f"s{s_per_beat}"]["timesfm3"]["gated_nmse"]["median"]
-        f_pb = ecg_out[f"s{s_per_beat}"]["timesfm3"]["bare_peak_ratio"]
-        f_pg = ecg_out[f"s{s_per_beat}"]["timesfm3"]["gated_peak_ratio"]
+        tb = ecg_out[label]["timestral"]["bare_nmse"]["median"]
+        tg = ecg_out[label]["timestral"]["gated_nmse"]["median"]
+        fb = ecg_out[label]["timesfm3"]["bare_nmse"]["median"]
+        fg = ecg_out[label]["timesfm3"]["gated_nmse"]["median"]
+        fpb = ecg_out[label]["timesfm3"]["bare_ptp_ratio"]
+        fpg = ecg_out[label]["timesfm3"]["gated_ptp_ratio"]
         print(
-            f"  s={s_per_beat} (cos={cos_med:.3f}) | tim {t_b:.4f}->{t_g:.4f} | "
-            f"tfm3 {f_b:.4f}->{f_g:.4f} (peak {f_pb:.2f}->{f_pg:.2f})"
+            f"  {label:11s} (cos={cos_med:.3f}) | tim {tb:.4f}->{tg:.4f} | "
+            f"tfm3 {fb:.4f}->{fg:.4f} (ptp {fpb:.2f}->{fpg:.2f})"
         )
 
-    # Part B: Distortion-free denoising backfire (noise_std: 0.50 -> 0.00)
-    print("=== Part B: Distortion-free denoising backfire ===")
+    # Part B: Distortion-free denoising sweep (sigma: 0.50 -> 0.00, threshold=0.85
+    # plus high-threshold=0.985 sensitivity check for Timestral's narrow basin).
+    print("=== Part B: Distortion-free denoising sweep (both arms) ===")
     rng = np.random.default_rng(SEED)
     comb_1d = np.zeros(PATCH)
     comb_1d[8] = 4.0
@@ -222,7 +275,6 @@ def main() -> None:
         ("pulse_comb_s32", comb_clean[:, :512], comb_clean[:, 512:]),
         ("ecg_beat_s32", ecg_s32_x, ecg_s32_y_long[:, :32]),
     ):
-        # Paired unit Gaussian noise attenuated as denoiser cleans the signal
         noise_u = rng.standard_normal(clean_x.shape)
         denoise_out[sig_name] = {}
         for sigma in (0.50, 0.30, 0.15, 0.05, 0.00):
@@ -233,37 +285,51 @@ def main() -> None:
                 ("timestral", tim, 0.25, "dc"),
                 ("timesfm3", tfm, 1.00, "rand"),
             ):
-                p_bare = _run_model(
-                    mname, model, f"denoise_{sig_name}_s{sigma:.2f}_bare", obs_x, 32
+                p_bare = _run_bare(
+                    mname, model, f"denoise_{sig_name}_s{sigma:.2f}", obs_x, 32
                 )
-                p_gate, trig = gated_dither_forecast(
-                    lambda a, mn=mname, md=model: forecast(
-                        mn, md, a, batch=16, horizon=32
-                    ),
+                p_g85, t85 = _run_gated(
+                    mname,
+                    model,
+                    f"denoise_{sig_name}_s{sigma:.2f}",
                     obs_x,
-                    eps=eps,
-                    threshold=0.80,
-                    kind=kind,
-                    horizon=32,
-                    scale_by_std=True,
-                    seed=SEED,
+                    eps,
+                    kind,
+                    GATE_THRESHOLD,
+                    32,
                 )
-                entry[mname] = {
+                m_entry: dict[str, object] = {
                     "bare_vs_clean": _nmse_stats(p_bare, clean_y),
-                    "gated_vs_clean": _nmse_stats(p_gate, clean_y),
-                    "trigger_rate": float(np.mean(trig)),
+                    "gated_vs_clean": _nmse_stats(p_g85, clean_y),
+                    "trigger_rate": float(np.mean(t85)),
                 }
+                if mname == "timestral":
+                    p_g985, t985 = _run_gated(
+                        mname,
+                        model,
+                        f"denoise_{sig_name}_s{sigma:.2f}",
+                        obs_x,
+                        eps,
+                        kind,
+                        0.985,
+                        32,
+                    )
+                    m_entry["gated_t985_vs_clean"] = _nmse_stats(p_g985, clean_y)
+                    m_entry["trigger_rate_t985"] = float(np.mean(t985))
+                entry[mname] = m_entry
             denoise_out[sig_name][f"sigma_{sigma:.2f}"] = entry
             tb = entry["timestral"]["bare_vs_clean"]["median"]  # type: ignore[index]
             tg = entry["timestral"]["gated_vs_clean"]["median"]  # type: ignore[index]
+            tg2 = entry["timestral"]["gated_t985_vs_clean"]["median"]  # type: ignore[index]
             fb = entry["timesfm3"]["bare_vs_clean"]["median"]  # type: ignore[index]
             fg = entry["timesfm3"]["gated_vs_clean"]["median"]  # type: ignore[index]
             print(
-                f"  denoise {sig_name:14s} sigma={sigma:.2f} (cos={cos_s:.3f}) | "
-                f"tim {tb:.4f}->{tg:.4f} | tfm3 {fb:.4f}->{fg:.4f}"
+                f"  {sig_name:14s} s={sigma:.2f} (cos={cos_s:.3f}) | "
+                f"tim {tb:.4f} / g85={tg:.4f} / g985={tg2:.4f} | "
+                f"tfm3 {fb:.4f} / g85={fg:.4f}"
             )
 
-    # Part C: Multi-patch horizons H in {32, 64, 96, 128} & zero-regression
+    # Part C: Multi-patch horizons H in {32, 64, 96, 128} & zero-regression controls
     print("=== Part C: Multi-patch horizons (H=32..128) & zero-regression ===")
     p1 = rng.standard_normal((16, PATCH))
     p1 = (p1 - p1.mean(axis=1, keepdims=True)) / p1.std(axis=1, keepdims=True)
@@ -282,18 +348,9 @@ def main() -> None:
                 ("timestral", tim, 0.25, "dc"),
                 ("timesfm3", tfm, 1.00, "rand"),
             ):
-                p_bare = _run_model(mname, model, f"multih_{tname}_bare", tx, hor)
-                p_gate, trig = gated_dither_forecast(
-                    lambda a, mn=mname, md=model, h=hor: forecast(
-                        mn, md, a, batch=16, horizon=h
-                    ),
-                    tx,
-                    eps=eps,
-                    threshold=0.85,
-                    kind=kind,
-                    horizon=hor,
-                    scale_by_std=True,
-                    seed=SEED,
+                p_bare = _run_bare(mname, model, f"multih_{tname}", tx, hor)
+                p_gate, trig = _run_gated(
+                    mname, model, f"multih_{tname}", tx, eps, kind, GATE_THRESHOLD, hor
                 )
                 multi_h[tname][f"H{hor}"][mname] = {
                     "bare": _nmse_stats(p_bare, ty),
@@ -322,18 +379,9 @@ def main() -> None:
                 ("timestral", tim, 0.25, "dc"),
                 ("timesfm3", tfm, 1.00, "rand"),
             ):
-                p_bare = _run_model(mname, model, f"zreg_{dname}_bare", dx, hor)
-                p_gate, trig = gated_dither_forecast(
-                    lambda a, mn=mname, md=model, h=hor: forecast(
-                        mn, md, a, batch=16, horizon=h
-                    ),
-                    dx,
-                    eps=eps,
-                    threshold=0.85,
-                    kind=kind,
-                    horizon=hor,
-                    scale_by_std=True,
-                    seed=SEED,
+                p_bare = _run_bare(mname, model, f"zreg_{dname}", dx, hor)
+                p_gate, trig = _run_gated(
+                    mname, model, f"zreg_{dname}", dx, eps, kind, GATE_THRESHOLD, hor
                 )
                 zero_reg[dname][f"H{hor}"][mname] = {
                     "bare": _nmse_stats(p_bare, dy[:, :hor]),
@@ -349,9 +397,16 @@ def main() -> None:
 
     payload = {
         "design": {
-            "models": ["timestral (DC eps=0.25)", "timesfm3 (rand eps=1.00)"],
-            "gate_threshold": 0.85,
-            "denoise_gate_threshold": 0.80,
+            "models": [
+                "timestral (DC eps=0.25)",
+                "timesfm3 (per-row rand eps=1.00)",
+            ],
+            "gate_threshold": GATE_THRESHOLD,
+            "narrow_basin_gate_threshold": 0.985,
+            "ecg_sampling": (
+                "stratified across full record, beat-only median RR, "
+                "canonical beat boundary 0"
+            ),
             "seed": SEED,
         },
         "ecg_beat_alignment": ecg_out,
