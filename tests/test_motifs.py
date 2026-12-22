@@ -47,3 +47,13 @@ def test_sequence_seed_stable():
     _, a = motifs.cycle_sequence("white", k=2, seed=motifs.sequence_seed("white", 2, 5))
     _, b = motifs.cycle_sequence("white", k=2, seed=motifs.sequence_seed("white", 2, 5))
     assert np.array_equal(a, b)
+
+
+def test_partial_cycle_layout_and_pairing():
+    context, target = motifs.partial_cycle(4, seed=11, length=7)
+    patches = context.reshape(7, 32)
+    assert np.array_equal(patches[0], patches[4])
+    assert np.array_equal(patches[2], patches[6])
+    np.testing.assert_allclose(target, patches[3])
+    other, _ = motifs.partial_cycle(4, seed=11, length=5)
+    assert np.array_equal(context[: 5 * 32], other)

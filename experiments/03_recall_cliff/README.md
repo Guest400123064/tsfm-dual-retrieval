@@ -41,6 +41,18 @@ Caveats inherited from experiments 01/02: Timestral's causal per-patch
 normalization varies with $L$ (part of the deployed-model phenomenon);
 ci-proto internally pads contexts to a power-of-two patch count.
 
+**Motif arm (`scripts/motif_sweep.py`, written, not run).** Same recall-cliff
+question with random white motifs — a DGP with no parametric continuation,
+forcing retrieval. Context = first $L$ patches of a white K-motif cycle
+($K = M \in \{6, 8, 10, 12\}$), target = patch $L+1$, motifs paired across
+$L$ per seed, 32 seeds. Pre-registered cells: $L < M$ is a trivial floor
+(target unseen, everyone ≈ 1); $L = M$ is the discriminator — target $R_1$
+sits at position 1 but query $R_M$ has no observed successor, so 1-gram
+recall is exactly 0; failure there supports content-based successor
+matching, success a positional "cyclic copy" rule. $L = M + 1$ restores
+recall. `oracle_nn` draws the reference boundary. Experiment 02's K=1 row
+is the zero-IDF reference arm (never recovers).
+
 ## Results
 
 Median NMSE over 16 phases; `oracle_ls` ≈ 1e-15 everywhere.

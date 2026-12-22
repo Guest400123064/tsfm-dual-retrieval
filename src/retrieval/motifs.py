@@ -63,6 +63,28 @@ def cycle_sequence(
     return context, motifs[0].astype(np.float32)
 
 
+def partial_cycle(
+    k: int,
+    seed: int,
+    length: int,
+    n: int = PATCH,
+    kind: str = "white",
+) -> tuple[np.ndarray, np.ndarray]:
+    """First ``length`` patches of a tiled K-motif cycle, and the next patch.
+
+    Same seed gives the same motifs at every length (paired across L), so
+    differences between cells come from context length only.
+    """
+    if k <= 0 or length <= 0:
+        raise ValueError("k and length must be positive")
+    rng = np.random.default_rng(seed)
+    tokens = np.stack([motif(kind, rng, n) for _ in range(k)])
+    tiled = np.tile(tokens, (length // k + 2, 1))
+    context = tiled[:length].reshape(-1).astype(np.float32)
+    target = tiled[length].astype(np.float32)
+    return context, target
+
+
 def oracle_nn(context: np.ndarray, n: int = PATCH) -> np.ndarray:
     """Nearest-neighbor patch retrieval: copy the successor of the context
     patch most similar to the last one (excluding the last patch itself)."""

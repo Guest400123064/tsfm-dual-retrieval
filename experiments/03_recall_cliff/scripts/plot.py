@@ -64,10 +64,46 @@ def cliff_figure(sweep: dict, path: Path) -> None:
     plotting.save_figure(fig, path)
 
 
+def motif_figure(sweep: dict, path: Path) -> None:
+    m_grid = sweep["design"]["m_grid"]
+    fig, axes = plt.subplots(
+        1, len(m_grid), figsize=(plotting.TEXT_WIDTH, 2.3), sharey=True
+    )
+    for ax, m in zip(axes, m_grid, strict=True):
+        cells = sweep["m"][f"M{m}"]
+        l_grid = sorted(int(label[1:]) for label in cells)
+        for name in ("timestral", "ciproto"):
+            med = [cells[f"L{length}"][name]["nmse_median"] for length in l_grid]
+            q25 = [cells[f"L{length}"][name]["nmse_q25"] for length in l_grid]
+            q75 = [cells[f"L{length}"][name]["nmse_q75"] for length in l_grid]
+            color = plotting.MODEL_COLORS[name]
+            ax.plot(
+                l_grid,
+                med,
+                color=color,
+                linestyle=plotting.MODEL_LINESTYLES[name],
+                label=plotting.MODEL_LABELS[name],
+            )
+            ax.fill_between(l_grid, q25, q75, color=color, alpha=0.15, linewidth=0)
+        ref = [cells[f"L{length}"]["oracle_nn"]["nmse_median"] for length in l_grid]
+        ax.plot(l_grid, ref, label="oracle NN", **REFERENCE_STYLE)
+        ax.axvline(m + 1, color=plotting.GRID, linewidth=1.0)
+        ax.set_yscale("log")
+        ax.set_title(f"$M = {m}$ (white motifs)", fontsize=8)
+        ax.set_xlabel("context length $L$ (patches)")
+    axes[0].set_ylabel("NMSE (median, IQR)")
+    axes[0].legend(loc="upper right", fontsize=6)
+    fig.tight_layout()
+    plotting.save_figure(fig, path)
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
         "--sweep", type=Path, default=HERE.parent / "outputs/sweep.json"
+    )
+    parser.add_argument(
+        "--motif-sweep", type=Path, default=HERE.parent / "outputs/motif_sweep.json"
     )
     parser.add_argument("--output-dir", type=Path, default=HERE.parent / "figs")
     args = parser.parse_args(argv)
@@ -75,6 +111,11 @@ def main(argv=None) -> int:
     sweep = json.loads(args.sweep.read_text())
     plotting.apply_style()
     cliff_figure(sweep, args.output_dir / "cliff.png")
+    if args.motif_sweep.exists():
+        motif_figure(
+            json.loads(args.motif_sweep.read_text()),
+            args.output_dir / "cliff_motif.png",
+        )
     return 0
 
 
