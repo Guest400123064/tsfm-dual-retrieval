@@ -49,26 +49,28 @@ Completed, audited, reproducible experiments (`P=32`, `horizon=32`, CPU):
   deadlocked through 50% `iid`, per-row `rand(1.0)` dithering cuts `repK1`
   55× / `b=15` 63×) + `Chronos-2` (bidirectional + `reg_token` positive
   control: `K=1..32` 0.002–0.003, exact `L=M+1` cliff).
-- **Exp 07** (`experiments/07_controlled_pretraining/`, Must-Do 2 **DONE**):
-  4-mixer × 2-notch × 2-seed (`8000` steps, GTX 1070) reproduces zero-confound
-  double dissociation (`rope` `K=1: 0.83/0.92 → K=8: 0.026/0.028` vs `ssm`
-  `K=1: 0.019–0.021 → K=8: 0.34/0.40`), causal notch relocation (`b=7.0: 1.266`
-  → `b=8.0: 1.084`), and zero-data cures (`rope_bos` cuts `K=1` 330–380× and
-  `b=7.0` 29×; `hybrid` cuts `b=8.0` 22×, wins `K=8` at `0.005–0.007`, and
-  uniquely extrapolates to 3× training length `K=16` at `0.095–0.150`).
+- **Exp 07 v2** (`experiments/07_controlled_pretraining/`, Must-Do 2 **DONE**):
+  60 runs (5 parameter-matched mixers `436,896–437,408` params × 4 carved
+  notches `5/7/8/11` × 3 seeds, `3000` steps, `batch=128`, fixed `L=16`
+  per-patch normalized random-phase motifs `K=1..7`): `rope` vs `GatedSSM`
+  double dissociation (`K=1: 1.003 vs 0.023`, 43×; `K=7: 0.0019 vs 0.601`,
+  316×); `rope` copy notches `0.974–1.258` vs OOV rotation `0.126–0.438`;
+  **`hybrid_bos` ranks #1 on 4/4 notches (`0.029–0.046`, 24–42× lower)** and
+  holds `K=1..7` at `0.0012–0.0017`.
 - **Exp 08** (`experiments/08_real_world_and_gated_dither/`, Must-Do 3 **DONE**):
-  real MIT-BIH ECG beat-aligned `s=32` explodes `TimesFM 3.0` **50×**
-  (`0.0213 → 1.0652`, R-peak `0.95 → 0.48`), rescued 21× by gated `rand`
-  (`0.0510`, R-peak `0.91`); distortion-free denoising backfire (`Timestral`
-  **123× worse** from `σ=0.15 → 0.00`, gated `DC` `0.0082`); multi-patch
-  `H=32..128` sustains 10–107× gains; real NAB + `AR(1)` 0.0% triggers
-  (`max_abs_diff = 0.0`).
+  stratified MIT-BIH ECG `s=32` / `s32_shift16` (`TimesFM 3.0`: `0.913 / 1.124`
+  → subtraction-free `[-p_1]` prefix `0.0419 / 0.0379`, 22–30×, beating parity
+  dither `0.081 / 0.051`; `H=128`: `1.021 → 0.0591`, 17×); distortion-free
+  denoising sweep on both `pulse_comb_s32` (Timestral 123× backfire cured by
+  `g(0.985)`) and `ecg_beat_s32`; long-context prefix dilution `L=4..128`
+  (Timestral zero dilution to 4,096 steps; TimesFM 3.0 holds to `L=64`); NAB +
+  `AR(1)` 0.0% trigger rate (`max_abs_diff = 0.0`).
+- **Exp 09** (`experiments/09_circle_map_ceiling/`, Diag G **DONE**):
+  iso-spectral Circle Map (`b=2.37`, `m=0..3`) — all 4 models beat local
+  const-freq 10–123× in 35/36 cells (positive capability boundary contrasting
+  with routing pathologies).
 
 ## Next
 
-All three Must-Do paper closers (`Exp 06`, `Exp 07`, `Exp 08`) are complete.
-
-1. Walkthrough of all experiments (`Exp 00–08`) & `docs/AUDIT_AND_DECISION_LOG.md`
-   with user (and optional clean-context audit of `Exp 06–08`).
-2. Optional: `h2oai/timeh2o-v1` (once HF gated access is granted on the local
-   account) and Circle Map ceiling.
+All experiments (`Exp 00–09`) and 3 clean-context audits are complete. Ready
+for walkthrough of `docs/AUDIT_AND_DECISION_LOG.md` & `Exp 00–09` with user.

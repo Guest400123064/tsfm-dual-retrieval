@@ -18,7 +18,7 @@ evidence tables, ruled-out alternative explanations, and roadmap.
 | [`experiments/04_lcm_cliff/`](experiments/04_lcm_cliff/README.md) | Diag A: two-tone `L=4 ≪ LCM` refutation of literal patch-only parroting |
 | [`experiments/05_cold_start_basin_and_dither/`](experiments/05_cold_start_basin_and_dither/README.md) | Claims 2 & 3 + Diag D/E: harmonic contagion, cold-start basin width, reversible `DC (+1/-1)` carrier dithering |
 | [`experiments/06_multimodel_replication/`](experiments/06_multimodel_replication/README.md) | Must-Do 1: `TimesFM 3.0` (`R²=1.000`, 5–10× wider basin) & `Chronos-2` (bidirectional + `reg_token` positive control) |
-| [`experiments/07_controlled_pretraining/`](experiments/07_controlled_pretraining/README.md) | Must-Do 2: 4-mixer controlled 2-layer GPU pretraining (`2L-RoPE`, `2L-SSM`, `2L-RoPE+<BOS>`, `2L-Hybrid`) |
+| [`experiments/07_controlled_pretraining/`](experiments/07_controlled_pretraining/README.md) | Must-Do 2: 5 parameter-matched mixers × 4 carved notches × 3 seeds (`2L-RoPE`, `2L-GatedSSM`, `2L-RoPE+<BOS>`, `2L-Hybrid`, `2L-Hybrid+<BOS>`) |
 | [`experiments/08_real_world_and_gated_dither/`](experiments/08_real_world_and_gated_dither/README.md) | Must-Do 3: real MIT-BIH ECG `s=32` backfire (with `s32_shift16` control), distortion-free denoising sweep, multi-patch `H=32..128`, NAB/`AR(1)` zero-regression |
 | [`experiments/09_circle_map_ceiling/`](experiments/09_circle_map_ceiling/README.md) | Diag G (positive boundary): iso-spectral Circle Map (`m=0..3`) — all 4 models beat local const-freq 10–123×, sharpening the structural routing contrast |
 

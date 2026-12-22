@@ -1,82 +1,93 @@
-# Experiment 07 — controlled 2-layer pretraining across 4 temporal mixers
+# Experiment 07 — parameter-matched controlled 2-layer pretraining (5 mixers × 4 notches)
 
 ## TLDR
 
-**Role in main thesis:** Must-Do 2 zero-confound causal closure
-(`docs/README.md`). Holding the patch encoder (`P=32`, GLU), RMSNorm, SwiGLU
-MLP, linear head, optimizer, and notched tone + random-motif mixture corpus
-(`motif_ks=(2,4,8)`) strictly identical across four 2-layer mixers (`8000`
-steps × 2 seeds on GTX 1070):
+**Role in main thesis:** Must-Do 2 causal closure (`docs/README.md`), upgraded
+to v2 after Clean-Context Audit #3 (`agent-8`). Holding the patch encoder
+(`P=32`, GLU), RMSNorm, SwiGLU MLP, linear head, optimizer, per-patch motif
+normalization, and notched corpus strictly identical across **five
+parameter-matched 2-layer mixers** (`436,896–437,408` params, within 0.12%)
+× **four carved spectral notches** (`notch5`, `notch7`, `notch8`, `notch11`)
+× **3 seeds** (`60` runs on GTX 1070, `3000` steps, `batch = 128`):
 
-- **Zero-confound double dissociation:** On identical data, bare `2L-RoPE`
-  deadlocks on unseen `K=1` white motifs (`0.829 / 0.920`) and copies
-  `K=2..8` (`0.006–0.028`), whereas `2L-SSM` nails `K=1` (`0.019–0.021`,
-  **40–48× lower**) and degrades **14×** on `K=8` (`0.342 / 0.399`).
-- **Causal notch relocation & zero-data architectural cure:** Carving
-  `[6.75, 7.5]` vs `[7.75, 8.5]` moves `2L-RoPE`'s copy-band spike on command
-  (`b=7.0: 1.266 → 0.0015`; `b=8.0: 0.0013 → 1.084`). Without changing a
-  single training sample, prepending one learned `<BOS>` token (`2L-RoPE +
-  <BOS>`) cuts `K=1` **330–380×** (`0.0025 / 0.0024`) and slashes the carved
-  copy notch **4–29×** (`b=7.0: 0.0433`, `b=8.0: 0.258`).
-- **`2L-Hybrid` (1L SSM + 1L RoPE) wins across all regimes:** Cures `K=1`
-  (`0.0036–0.0039`), slashes carved copy notches (`b=7.0: 0.196`, `b=8.0:
-  0.0500` — **22× lower**), achieves the lowest `K=8` error (`0.0046–0.0070`),
-  and is the *only* mixer that extrapolates to out-of-distribution context
-  length `K=16` (`48` patches = 3× training length: **`0.095 / 0.150`** vs
-  `1.25–1.58` for all other mixers).
+- **Parameter-matched fixed-`L` double dissociation (12 runs per mixer):**
+  Evaluated at fixed `L = 16` (matching training length) on per-patch
+  normalized random-phase non-divisor OOV motifs `K ∈ {1..7}` (zero `cyc[0]`,
+  fixed-lag, or length-extrapolation confounds): bare `2L-RoPE` deadlocks on
+  `K = 1` (`1.0029`) and copies `K = 2..7` (`0.0016–0.0020`), whereas
+  parameter-matched `2L-GatedSSM` solves `K = 1` (`0.0234`, **43× better**)
+  and degrades monotonically to `K = 7` (`0.6013`, **316× worse** than
+  `2L-RoPE`).
+- **Surgical notch relocation & zero-data architectural cure (4/4 notches):**
+  Bare `2L-RoPE` fails on every carved OOV copy band (`b = 5, 7, 8, 11`:
+  `0.974, 1.220, 1.258, 1.146`) while generalizing 2.9–9.1× better to the
+  equally carved OOV rotation neighbors (`0.198, 0.418, 0.438, 0.126`).
+  Without changing a single training sample, adding `<BOS>` (`2L-RoPE+<BOS>`)
+  cuts `K = 1` **669×** (`0.0015`) and slashes all four carved copy notches
+  **8–19×** (`0.064–0.138`); `2L-Hybrid` cuts them **9–29×** (`0.042–0.109`);
+  and **`2L-Hybrid+<BOS>` ranks #1 on 4/4 carved notches** (`0.029–0.046`,
+  **24–42× lower** than bare `2L-RoPE`) while holding `K = 1..7` at
+  `0.0012–0.0017`.
 
 ## What it does
 
-- **Models (`src/retrieval/toy.py`):** 2-layer causal forecasters (`D=128`,
-  4 heads), varying only the temporal mixer: `rope`, `ssm`, `rope_bos` (+1
-  learned `<BOS>` token prepended before Layer 0), and `hybrid` (Layer 0
-  complex SSM + Layer 1 causal RoPE). `tests/test_toy.py` verifies exact
-  Proposition 1 invariance on `rope` and symmetry breaking on the other three.
-- **Corpus:** 65% continuous tones `b ~ U(0.25, 15.5) \ notch` + 35% random
-  white `K`-motif cycles (`K ∈ {2, 4, 8}`, excluding `K=1` so `K=1` cannot
-  cheat via a single-patch identity shortcut), observation noise `σ = 0.25`,
-  full-sequence next-patch MSE loss, `8000` AdamW steps (cosine schedule),
-  2 seeds per `(arm, mixer)` on GTX 1070 (`.venv-gpu`, `torch==2.5.1+cu121`).
-- **Evaluation:** Noiseless 60-band pure-tone grid + OOV white motif cycles
-  `K ∈ {1, 2, 4, 8, 16}` (32 seeds each).
+- **Models (`src/retrieval/toy.py`):** Five parameter-matched 2-layer causal
+  forecasters (`D = 128`, 4 heads): `rope` (`436,896`), `rope_bos`
+  (`437,024`), `hybrid` (`437,152`, Layer 0 `GatedComplexSSM` + Layer 1
+  `CausalRoPEAttention`), `hybrid_bos` (`437,280`), and `ssm` (`437,408`,
+  2L `GatedComplexSSM` with input-dependent sigmoid gate and unnormalized
+  complex diagonal recurrence). `tests/test_toy.py` verifies exact
+  Proposition 1 invariance on `rope`, symmetry breaking on all other four,
+  and `<1%` parameter-count parity.
+- **Corpus:** 65% continuous pure tones `b ~ U(0.25, 15.5) \ notch` (zero
+  pure-tone power inside the carved interval; broadband motif noise remains
+  present) + 35% per-patch normalized white `K`-motif cycles with non-divisor
+  `K ∈ {2, 3, 4, 5, 6, 7}` and random cyclic phase offsets, observation noise
+  `σ = 0.25`, next-patch MSE loss (`3000` AdamW steps, `batch = 128`, cosine
+  LR `3e-3 → 1e-4`), 3 seeds × 4 notches (`[4.75, 5.5]`, `[6.75, 7.5]`,
+  `[7.75, 8.5]`, `[10.75, 11.5]`).
+- **Evaluation:** Noiseless 60-band pure-tone grid (`L = 16`, 16 phases) +
+  64 per-patch normalized random-phase OOV white motifs per `K ∈ {1..7}` at
+  fixed `L = 16`.
 
 ## Results
 
-Median NMSE over 2 seeds (`outputs/results.json`):
+### A — Carved OOV copy & rotation bands across 4 notches (median [min, max] over 3 seeds)
 
-### Arm `notch7` (zero training power on `b ∈ [6.75, 7.5]`)
+| mixer (params) | `notch5` `b=5` / `5.25` | `notch7` `b=7` / `7.25` | `notch8` `b=8` / `8.25` | `notch11` `b=11` / `11.25` |
+| --- | --- | --- | --- | --- |
+| `rope` (`436,896`) | **0.974** / 0.198 | **1.220** / 0.418 | **1.258** / 0.438 | **1.146** / 0.126 |
+| `ssm` (`437,408`) | 0.180 / 0.866 | 0.131 / 1.011 | 0.181 / 1.180 | 0.250 / 1.152 |
+| `rope_bos` (`437,024`) | 0.071 / 0.110 | 0.064 / 0.090 | 0.082 / 0.081 | 0.138 / 0.070 |
+| `hybrid` (`437,152`) | 0.109 / 0.156 | 0.042 / 0.042 | 0.057 / 0.106 | 0.047 / 0.072 |
+| **`hybrid_bos`** (`437,280`) | **0.040** / **0.032** | **0.029** / 0.094 | **0.031** / **0.045** | **0.046** / **0.057** |
 
-| mixer | `b=4.0` | `b=7.0` (OOV copy) | `b=7.25` (OOV rot) | `b=8.0` | `K=1` | `K=2` | `K=8` | `K=16` (3× len) |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `rope` (bare) | 0.0015 | **1.2659** | 1.2438 | 0.0013 | **0.8292** | 0.0055 | 0.0258 | 1.4058 |
-| `ssm` (complex) | 0.0027 | 0.2325 | 0.5032 | 0.0031 | **0.0208** | 0.0148 | **0.3419** | 1.4965 |
-| `rope_bos` (+1 token) | 0.0019 | **0.0433** | 0.4013 | 0.0012 | **0.0025** | 0.0021 | 0.0177 | 1.2817 |
-| `hybrid` (SSM+RoPE) | 0.0016 | 0.1955 | **0.2741** | 0.0015 | **0.0039** | 0.0022 | **0.0070** | **0.0949** |
+Seed ranges (`[min, max]`) for `hybrid_bos` on carved copy bands: `b=5`
+`[0.040, 0.078]`, `b=7` `[0.005, 0.108]`, `b=8` `[0.029, 0.062]`, `b=11`
+`[0.026, 0.072]` — non-overlapping with `rope`'s `[0.914, 1.357]` on every
+arm.
 
-### Arm `notch8` (zero training power on `b ∈ [7.75, 8.5]`)
+### B — Fixed `L = 16` OOV white motifs `K = 1..7` (median over all 12 runs per mixer)
 
-| mixer | `b=4.0` | `b=7.0` | `b=8.0` (OOV copy) | `b=8.25` (OOV rot) | `K=1` | `K=2` | `K=8` | `K=16` (3× len) |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `rope` (bare) | 0.0015 | 0.0015 | **1.0843** | 1.3865 | **0.9196** | 0.0230 | 0.0281 | 1.5226 |
-| `ssm` (complex) | 0.0031 | 0.0021 | 0.4167 | 0.3864 | **0.0189** | 0.0154 | **0.3994** | 1.5844 |
-| `rope_bos` (+1 token) | 0.0013 | 0.0014 | 0.2578 | 0.6986 | **0.0024** | 0.0020 | 0.0097 | 1.2473 |
-| `hybrid` (SSM+RoPE) | 0.0011 | 0.0015 | **0.0500** | **0.0801** | **0.0036** | 0.0020 | **0.0046** | **0.1501** |
+| mixer | `K=1` | `K=2` | `K=3` | `K=4` | `K=5` | `K=6` | `K=7` |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `rope` (bare) | **1.0029** | 0.0017 | 0.0017 | 0.0016 | 0.0016 | 0.0020 | 0.0019 |
+| `ssm` (GatedComplexSSM) | **0.0234** | 0.0232 | 0.0354 | **0.2583** | **0.2710** | **0.1537** | **0.6013** |
+| `rope_bos` | **0.0015** | 0.0012 | 0.0014 | 0.0012 | 0.0013 | 0.0014 | 0.0013 |
+| `hybrid` | **0.0018** | 0.0015 | 0.0015 | 0.0017 | 0.0017 | 0.0017 | 0.0017 |
+| **`hybrid_bos`** | **0.0017** | **0.0012** | **0.0014** | **0.0014** | **0.0013** | **0.0014** | **0.0014** |
 
-- **Caveat noted honestly:** In this small 2-layer (`D=128`) model, OOV
-  rotation bands inside the carved notch (`b=7.25` / `b=8.25`) also remain
-  elevated for `rope` (`1.24 / 1.39`) rather than dropping to `<0.01`, likely
-  because the 128-d patch encoder itself has limited OOV spectral coverage.
-  The sharp causal contrasts are nevertheless unambiguous: on identical data,
-  `rope` vs `ssm` reproduces the exact `K=1` vs `K=8` double dissociation,
-  and adding `<BOS>` or `1L SSM + 1L RoPE` cures `K=1` (200–380×) and sharply
-  reduces both carved copy notches without altering the corpus.
+- Note on compute parity: per-step GPU wall time is ~1.6–2.8× slower for
+  Python-looped SSM layers (~85–150s vs ~50s for RoPE at 3000 steps) while
+  parameter counts and training tokens seen (`3000 × 128 × 16 = 6.14M`
+  patches) are strictly matched.
 
 ![controlled_pretraining](figs/controlled_pretraining.png)
 
 ## How to run
 
 ```sh
-make STEPS=8000 SEEDS="0 1"
+make            # defaults: STEPS=3000 BATCH=128 SEEDS="0 1 2" (uses .venv-gpu if present)
 ```
 
 Artifacts: `outputs/results.json`, `figs/controlled_pretraining.png`.

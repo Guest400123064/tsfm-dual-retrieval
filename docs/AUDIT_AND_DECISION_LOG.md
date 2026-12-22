@@ -203,6 +203,12 @@ walkthrough reference before final paper drafting.
     `K ∈ {1..7}` (zero `cyc[0]`, lag-15, or length-extrapolation confounds).
   - Aligned Makefile defaults (`STEPS=3000`, `BATCH=128`, `SEEDS="0 1 2"`) with
     the run artifact.
+  - Final 60-run v2 outcome: exact fixed-`L=16` double dissociation (`rope`
+    `K=1: 1.003 → K=7: 0.0019` vs `ssm` `K=1: 0.0234 → K=7: 0.6013`), `rope`
+    fails all 4/4 carved copy bands (`0.974–1.258`) while generalizing
+    2.9–9.1× better to OOV rotation neighbors (`0.126–0.438`), and
+    `hybrid_bos` ranks #1 on all 4/4 notches (`0.029–0.046`, 24–42× lower,
+    non-overlapping seed ranges) while holding `K=1..7` at `0.0012–0.0017`.
 - **Exp 08 critical gaps caught by `agent-8` & fixed:**
   - Switched MIT-BIH `med_rr` to normal-beat annotations only and stratified 4
     windows across each full record; sliced all `s ∈ {28, 30, 32, 34, 36}` from

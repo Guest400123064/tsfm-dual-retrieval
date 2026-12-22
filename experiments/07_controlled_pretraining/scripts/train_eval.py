@@ -1,4 +1,4 @@
-"""Exp 07: Controlled 2-layer pretraining across 4 mixers and 2 spectral notches."""
+"""Exp 07 v2: Parameter-matched 5-mixer x 4-notch controlled 2-layer pretraining."""
 
 from __future__ import annotations
 
@@ -12,14 +12,26 @@ import torch
 import torch.nn.functional as F
 
 from retrieval.data import PATCH, band_grid, phase_grid, pure_tone_contexts
-from retrieval.motifs import motif
-from retrieval.toy import MIXERS, NOTCH7, NOTCH8, ToyForecaster, sample_mixed_batch
+from retrieval.toy import (
+    MIXERS,
+    NOTCH5,
+    NOTCH7,
+    NOTCH8,
+    NOTCH11,
+    ToyForecaster,
+    sample_mixed_batch,
+    sample_patch_normalized_motif_cycles,
+)
 
 ARMS = {
-    "notch7": [NOTCH7],
-    "notch8": [NOTCH8],
+    "notch5": (5.0, [NOTCH5]),
+    "notch7": (7.0, [NOTCH7]),
+    "notch8": (8.0, [NOTCH8]),
+    "notch11": (11.0, [NOTCH11]),
 }
-K_GRID = (1, 2, 4, 8, 16)
+K_GRID = (1, 2, 3, 4, 5, 6, 7)
+N_EVAL_MOTIFS = 64
+N_PATCHES = 16
 
 
 def _nmse_median(pred: torch.Tensor, target: torch.Tensor) -> float:
@@ -38,27 +50,26 @@ def _build_eval_probes(
     phases = phase_grid(16)
     tone_probes: dict[str, tuple[torch.Tensor, torch.Tensor]] = {}
     for b in bands:
-        x, y = pure_tone_contexts([float(b)], phases, context=512, horizon=PATCH)
+        x, y = pure_tone_contexts(
+            [float(b)], phases, context=N_PATCHES * PATCH, horizon=PATCH
+        )
         tone_probes[f"{b:.2f}"] = (
             torch.from_numpy(x).to(device),
             torch.from_numpy(y).to(device),
         )
 
+    # Fixed L=16 patches (matching training length), per-patch normalized,
+    # random cyclic phase offsets -> zero fixed-lag or cyc[0] shortcut.
     motif_probes: dict[int, tuple[torch.Tensor, torch.Tensor]] = {}
+    ctx_len = N_PATCHES * PATCH
     for k_period in K_GRID:
-        xs, ys = [], []
-        n_ctx = max(16, 3 * k_period)
-        reps = (n_ctx + 1 + k_period - 1) // k_period
-        for seed in range(32):
-            rng = np.random.default_rng(50_000 * k_period + seed)
-            cyc = np.concatenate([motif("white", rng, PATCH) for _ in range(k_period)])
-            full = np.tile(cyc, reps)
-            ctx = n_ctx * PATCH
-            xs.append(full[:ctx])
-            ys.append(full[ctx : ctx + PATCH])
+        rng_e = np.random.default_rng(70_000 + k_period)
+        seq = sample_patch_normalized_motif_cycles(
+            rng_e, N_EVAL_MOTIFS, [k_period], n_patches=N_PATCHES, patch=PATCH
+        )
         motif_probes[k_period] = (
-            torch.from_numpy(np.stack(xs).astype(np.float32)).to(device),
-            torch.from_numpy(np.stack(ys).astype(np.float32)).to(device),
+            torch.from_numpy(seq[:, :ctx_len].astype(np.float32)).to(device),
+            torch.from_numpy(seq[:, ctx_len:].astype(np.float32)).to(device),
         )
     return bands, tone_probes, motif_probes
 
@@ -68,12 +79,13 @@ def _train_one(
     mixer: str,
     seed: int,
     steps: int,
+    batch_size: int,
     device: torch.device,
     tone_probes: dict[str, tuple[torch.Tensor, torch.Tensor]],
     motif_probes: dict[int, tuple[torch.Tensor, torch.Tensor]],
     ckpt_dir: Path,
 ) -> dict:
-    ckpt_path = ckpt_dir / f"{arm}_{mixer}_s{seed}.json"
+    ckpt_path = ckpt_dir / f"v2_{arm}_{mixer}_s{seed}.json"
     if ckpt_path.exists():
         print(f"cached {ckpt_path.name}")
         return json.loads(ckpt_path.read_text())
@@ -83,23 +95,24 @@ def _train_one(
     rng = np.random.default_rng(seed + 1000 * (list(ARMS).index(arm) + 1))
 
     model = ToyForecaster(mixer=mixer, hidden_size=128, num_heads=4).to(device)
+    n_params = sum(p.numel() for p in model.parameters())
     opt = torch.optim.AdamW(model.parameters(), lr=3e-3, weight_decay=1e-4)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=steps, eta_min=1e-4)
 
-    notches = ARMS[arm]
+    target_band, notches = ARMS[arm]
     t0 = time.time()
     for _step in range(1, steps + 1):
         xb, yb = sample_mixed_batch(
             rng,
-            batch_size=64,
-            n_patches=16,
+            batch_size=batch_size,
+            n_patches=N_PATCHES,
             notches=notches,
             noise_std=0.25,
             p_motif=0.35,
-            motif_ks=(2, 4, 8),
+            motif_ks=(2, 3, 4, 5, 6, 7),
         )
         xt = torch.from_numpy(xb).to(device)
-        yt = torch.from_numpy(yb).view(64, 16, PATCH).to(device)
+        yt = torch.from_numpy(yb).view(batch_size, N_PATCHES, PATCH).to(device)
         pred = model(xt)
         loss = F.mse_loss(pred, yt)
         opt.zero_grad(set_to_none=True)
@@ -124,32 +137,40 @@ def _train_one(
         "arm": arm,
         "mixer": mixer,
         "seed": seed,
+        "n_params": n_params,
         "steps": steps,
+        "batch_size": batch_size,
         "wall_s": round(wall, 1),
         "tone_nmse": tone_nmse,
         "motif_nmse": motif_nmse,
     }
     ckpt_dir.mkdir(parents=True, exist_ok=True)
     ckpt_path.write_text(json.dumps(result, indent=2) + "\n")
+    tb_key = f"{target_band:.2f}"
+    tr_key = f"{target_band + 0.25:.2f}"
     print(
-        f"{arm:6s} {mixer:8s} s{seed} ({wall:5.1f}s) | "
-        f"b7={tone_nmse['7.00']:.4f} b7.25={tone_nmse['7.25']:.4f} "
-        f"b8={tone_nmse['8.00']:.4f} b8.25={tone_nmse['8.25']:.4f} | "
+        f"{arm:7s} {mixer:10s} s{seed} ({wall:5.1f}s) | "
+        f"b{int(target_band)}={tone_nmse[tb_key]:.4f} "
+        f"b{target_band + 0.25:.2f}={tone_nmse[tr_key]:.4f} | "
         f"K1={motif_nmse['K1']:.4f} K2={motif_nmse['K2']:.4f} "
-        f"K8={motif_nmse['K8']:.4f} K16={motif_nmse['K16']:.4f}"
+        f"K5={motif_nmse['K5']:.4f} K7={motif_nmse['K7']:.4f}"
     )
     return result
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--steps", type=int, default=12000)
-    parser.add_argument("--seeds", type=int, nargs="+", default=[0, 1])
+    parser.add_argument("--steps", type=int, default=3000)
+    parser.add_argument("--batch", type=int, default=128)
+    parser.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2])
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    print(f"training on device={device}, steps={args.steps}, seeds={args.seeds}")
+    print(
+        f"training on device={device}, steps={args.steps}, "
+        f"batch={args.batch}, seeds={args.seeds}"
+    )
     _, tone_probes, motif_probes = _build_eval_probes(device)
     ckpt_dir = args.output.parent / "cells"
 
@@ -163,6 +184,7 @@ def main() -> None:
                         mixer,
                         seed,
                         args.steps,
+                        args.batch,
                         device,
                         tone_probes,
                         motif_probes,
@@ -170,7 +192,6 @@ def main() -> None:
                     )
                 )
 
-    # Aggregate median across seeds per (arm, mixer)
     summary: dict[str, dict] = {}
     for arm in ARMS:
         summary[arm] = {}
@@ -179,12 +200,36 @@ def main() -> None:
             b_keys = list(sub[0]["tone_nmse"].keys())
             k_keys = list(sub[0]["motif_nmse"].keys())
             summary[arm][mixer] = {
+                "n_params": sub[0]["n_params"],
                 "tone_nmse": {
                     k: float(np.median([r["tone_nmse"][k] for r in sub]))
                     for k in b_keys
                 },
+                "tone_nmse_range": {
+                    k: [
+                        float(np.min([r["tone_nmse"][k] for r in sub])),
+                        float(np.max([r["tone_nmse"][k] for r in sub])),
+                    ]
+                    for k in (
+                        "5.00",
+                        "5.25",
+                        "7.00",
+                        "7.25",
+                        "8.00",
+                        "8.25",
+                        "11.00",
+                        "11.25",
+                    )
+                },
                 "motif_nmse": {
                     k: float(np.median([r["motif_nmse"][k] for r in sub]))
+                    for k in k_keys
+                },
+                "motif_nmse_range": {
+                    k: [
+                        float(np.min([r["motif_nmse"][k] for r in sub])),
+                        float(np.max([r["motif_nmse"][k] for r in sub])),
+                    ]
                     for k in k_keys
                 },
             }
@@ -193,13 +238,21 @@ def main() -> None:
         "design": {
             "device": str(device),
             "steps": args.steps,
+            "batch_size": args.batch,
             "seeds": args.seeds,
             "mixers": list(MIXERS),
-            "arms": {k: [list(iv) for iv in v] for k, v in ARMS.items()},
+            "param_counts": {m: summary["notch7"][m]["n_params"] for m in MIXERS},
+            "arms": {k: [list(iv) for iv in v[1]] for k, v in ARMS.items()},
             "hidden_size": 128,
             "num_layers": 2,
+            "context_patches": N_PATCHES,
             "noise_std": 0.25,
             "p_motif": 0.35,
+            "train_motif_ks": [2, 3, 4, 5, 6, 7],
+            "eval_motif_ks": list(K_GRID),
+            "eval_motif_context": (
+                "fixed L=16 patches, per-patch normalized, random cyclic offset"
+            ),
         },
         "summary": summary,
         "runs": runs,
