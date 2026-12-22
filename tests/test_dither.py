@@ -1,0 +1,107 @@
+import numpy as np
+import pytest
+
+from retrieval.dither import alternating_carrier, carrier_pattern, dither_forecast
+
+
+@pytest.mark.parametrize("kind", ["dc", "cos1", "rand"])
+def test_carrier_pattern_unit_rms(kind):
+    p = carrier_pattern(kind, patch=32, seed=7)
+    assert p.shape == (32,)
+    assert float(np.sqrt(np.mean(p**2))) == pytest.approx(1.0, abs=1e-6)
+    if kind != "dc":
+        assert abs(float(p.mean())) < 1e-6
+
+
+def test_carrier_pattern_rejects_unknown_kind():
+    with pytest.raises(ValueError, match="unknown carrier"):
+        carrier_pattern("chirp")
+
+
+def test_alternating_carrier_parity_and_truncation():
+    p = np.ones(4)
+    ctx = alternating_carrier(12, p, start_patch=0)
+    hor = alternating_carrier(6, p, start_patch=3)
+    np.testing.assert_array_equal(ctx, [1, 1, 1, 1, -1, -1, -1, -1, 1, 1, 1, 1])
+    np.testing.assert_array_equal(hor, [-1, -1, -1, -1, 1, 1])
+
+
+@pytest.mark.parametrize("n_ctx_patches", [4, 5])
+@pytest.mark.parametrize("horizon", [32, 40, 64])
+@pytest.mark.parametrize("scale_by_std", [False, True])
+def test_dither_forecast_exact_under_carrier_passthrough(
+    n_ctx_patches, horizon, scale_by_std
+):
+    # True 2-patch periodic base [A, B, A, B, ...] with non-zero mean offset.
+    rng = np.random.default_rng(0)
+    two_patch = rng.standard_normal((3, 64)) + 5.0
+    total_patches = n_ctx_patches + (horizon + 31) // 32
+    full = np.tile(two_patch, (1, (total_patches + 1) // 2))[:, : total_patches * 32]
+    x = full[:, : n_ctx_patches * 32].astype(np.float32)
+    y = full[:, n_ctx_patches * 32 : n_ctx_patches * 32 + horizon].astype(np.float32)
+
+    # Ideal K=2 oracle: copies the matching-parity 2-patch suffix forward.
+    def k2_oracle(arr: np.ndarray) -> np.ndarray:
+        reps = (horizon + 63) // 64
+        return np.tile(arr[:, -64:], (1, reps))[:, :horizon]
+
+    out = dither_forecast(
+        k2_oracle,
+        x,
+        eps=0.25,
+        kind="dc",
+        horizon=horizon,
+        scale_by_std=scale_by_std,
+    )
+    assert out.dtype == np.float32
+    np.testing.assert_allclose(out, y, atol=1e-4)
+
+
+def test_dither_forecast_constant_input_and_ablations():
+    x = np.full((2, 64), 3.0, dtype=np.float32)
+
+    # Predictor that ignores the carrier exposes the pass-through assumption.
+    def ignores_carrier(arr: np.ndarray) -> np.ndarray:
+        return np.full((len(arr), 32), 3.0, dtype=np.float32)
+
+    out_sub = dither_forecast(
+        ignores_carrier, x, eps=0.2, kind="dc", scale_by_std=True, subtract_sign=1.0
+    )
+    out_nosub = dither_forecast(
+        ignores_carrier, x, eps=0.2, kind="dc", scale_by_std=True, subtract_sign=0.0
+    )
+    out_wrong = dither_forecast(
+        ignores_carrier, x, eps=0.2, kind="dc", scale_by_std=True, subtract_sign=-1.0
+    )
+    np.testing.assert_allclose(out_sub, 2.8, atol=1e-5)
+    np.testing.assert_allclose(out_nosub, 3.0, atol=1e-5)
+    np.testing.assert_allclose(out_wrong, 3.2, atol=1e-5)
+
+
+def test_dither_forecast_per_row_patterns_and_validation():
+    rng = np.random.default_rng(1)
+    x = rng.standard_normal((3, 64)).astype(np.float32)
+    pats = rng.standard_normal((3, 32))
+    out = dither_forecast(
+        lambda a: a[:, -64:-32], x, eps=0.2, patterns=pats, scale_by_std=False
+    )
+    np.testing.assert_allclose(out, x[:, :32], atol=1e-5)
+
+    with pytest.raises(ValueError, match="multiple of patch"):
+        dither_forecast(lambda a: a[:, :32], np.ones((2, 50)), eps=0.1)
+    with pytest.raises(ValueError, match="patterns must have shape"):
+        dither_forecast(lambda a: a[:, :32], x, eps=0.1, patterns=np.ones((2, 32)))
+
+
+def test_dither_forecast_zero_eps_passthrough():
+    seen = []
+
+    def fn(arr: np.ndarray) -> np.ndarray:
+        seen.append(arr)
+        return arr[:, -32:]
+
+    x = np.ones((2, 64), dtype=np.float32)
+    out = dither_forecast(fn, x, eps=0.0)
+    assert seen[0] is x
+    assert out.dtype == np.float32
+    np.testing.assert_array_equal(out, x[:, -32:])

@@ -1,0 +1,86 @@
+"""Training-free parity-carrier dithering for zero-IDF escape."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+
+import numpy as np
+
+from retrieval.data import PATCH
+
+
+def carrier_pattern(kind: str, patch: int = PATCH, seed: int = 0) -> np.ndarray:
+    """Unit-RMS patch template for parity-alternating carrier dithering."""
+    if kind == "dc":
+        return np.ones(patch, dtype=np.float64)
+    if kind == "cos1":
+        return np.sqrt(2.0) * np.cos(2.0 * np.pi * np.arange(patch) / patch)
+    if kind == "rand":
+        v = np.random.default_rng(seed).standard_normal(patch)
+        v = v - v.mean()
+        return v / float(np.sqrt(np.mean(v**2)))
+    raise ValueError(f"unknown carrier kind: {kind}")
+
+
+def alternating_carrier(
+    n_samples: int,
+    pattern: np.ndarray,
+    start_patch: int = 0,
+) -> np.ndarray:
+    """Tile ``(-1)^(start_patch + k) * pattern`` across ``n_samples``."""
+    patch = len(pattern)
+    n_patches = (n_samples + patch - 1) // patch
+    signs = np.where((np.arange(n_patches) + start_patch) % 2 == 0, 1.0, -1.0)
+    return (signs[:, None] * pattern[None, :]).reshape(-1)[:n_samples]
+
+
+def dither_forecast(
+    predict_fn: Callable[[np.ndarray], np.ndarray],
+    x: np.ndarray,
+    eps: float,
+    kind: str = "dc",
+    patch: int = PATCH,
+    horizon: int = PATCH,
+    scale_by_std: bool = True,
+    seed: int = 0,
+    patterns: np.ndarray | None = None,
+    subtract_sign: float = 1.0,
+) -> np.ndarray:
+    """Inject a parity carrier into ``x`` and subtract it post-forecast.
+
+    ``patterns`` optionally supplies per-row ``(N, patch)`` templates (used to
+    average across distinct random patterns). ``subtract_sign`` controls the
+    post-forecast subtraction (``1.0`` normal, ``0.0`` no-subtract ablation,
+    ``-1.0`` wrong-sign ablation).
+    """
+    x = np.asarray(x, dtype=np.float32)
+    if x.ndim != 2 or x.shape[1] == 0 or x.shape[1] % patch != 0:
+        raise ValueError(
+            "x must be 2D with positive context length a multiple of patch"
+        )
+    if horizon <= 0:
+        raise ValueError("horizon must be positive")
+    if eps == 0.0:
+        return np.asarray(predict_fn(x), dtype=np.float32)
+
+    n_ctx_patches = x.shape[1] // patch
+    if patterns is not None:
+        pats = np.asarray(patterns, dtype=np.float64)
+        if pats.shape != (len(x), patch):
+            raise ValueError(f"patterns must have shape {(len(x), patch)}")
+        c_ctx = np.stack([alternating_carrier(x.shape[1], p, 0) for p in pats])
+        c_hor = np.stack([alternating_carrier(horizon, p, n_ctx_patches) for p in pats])
+    else:
+        pat = carrier_pattern(kind, patch=patch, seed=seed)
+        c_ctx = alternating_carrier(x.shape[1], pat, start_patch=0)[None, :]
+        c_hor = alternating_carrier(horizon, pat, start_patch=n_ctx_patches)[None, :]
+
+    if scale_by_std:
+        std = x.std(axis=1, keepdims=True).astype(np.float64)
+        scale = np.where(std > 1e-8, std, 1.0)
+    else:
+        scale = np.ones((len(x), 1), dtype=np.float64)
+
+    x_dithered = (x + eps * scale * c_ctx).astype(np.float32)
+    pred_dithered = np.asarray(predict_fn(x_dithered), dtype=np.float64)
+    return (pred_dithered - subtract_sign * eps * scale * c_hor).astype(np.float32)

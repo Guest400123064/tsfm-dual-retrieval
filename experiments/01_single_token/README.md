@@ -2,16 +2,19 @@
 
 ## TLDR
 
-Proposition 1 supported with qualifications: blocking cross-patch attention
-(single-patch contexts, or diagonal-only attention at L=16) leaves copy-band
-forecasts largely intact (median waveform R² ≈ 0.97 vs L16, `khat` stable at
-the pre-registered bands b=7 and b=8) while degrading rotation bands ~100× —
-but the pre-registered "R² > 0.95 on all copy bands" criterion fails at 6/15
-bands, and Timestral's causal per-patch normalization leaks cross-patch
-statistics into both blocked conditions, so the result isolates attention
-routing, not a strictly single-patch computation. ci-proto shows the opposite
-signature: copy-band error decays smoothly with context length (state
-charging).
+**Role in main thesis:** Routing-isolation evidence for **Claim 2** and
+**Diagnostic F** (`docs/README.md`). Under the value-simplex short-circuit
+hypothesis (Proposition 1: identical patches make Softmax attention invariant
+to `L`), blocking cross-patch attention (`L1` contexts or diagonal-only
+attention at fixed `L=16`) leaves Timestral's copy-band forecasts largely
+intact (median waveform R² ≈ `0.97` vs `L16`, `khat` invariant at `b=7` and
+`b=8`) while degrading rotation bands ~84× per-band median (93×/122× raw
+median ratio). Qualifications: `R² > 0.95` holds on 9/15 copy bands (min
+`0.83`), and Timestral's causal per-patch `asinh` normalization leaks
+earlier-patch statistics into both blocked conditions, so the intervention
+isolates attention routing rather than a strictly single-patch computation.
+`ci-proto` shows the opposite signature: copy-band error decays 22× smoothly
+with `L` (steady-state charging).
 
 ## What it does
 
@@ -86,12 +89,10 @@ b=7.25: 0.1967 vs 0.1971) but diverge at some — worst at b=0.25 (0.30 vs
 b=0.25) contain no negative sample, so `clip_nonnegative` clamps the forecast
 to zero. So "the blocked model is the single-patch map everywhere" holds only
 approximately. Caveat: the pre-registered "NMSE ≥ 0.8" magnitude is not met
-at the median; the single-patch map decodes frequency/phase from one
-32-sample patch surprisingly well at many rotation bands (median ~0.15,
-q75 ~0.33, max 1.9). An untested hypothesis for this high parametric floor is
-Timestral's declared large-scale synthetic pretraining densely populating its
-waveform vocabulary across frequencies — Experiment 5 tests the causal
-version with a fully controlled, uniform-minus-notch synthetic corpus.
+at the median; the single-patch map decodes frequency/phase from one 32-sample patch
+surprisingly well at many rotation bands (median ~0.15, q75 ~0.33, max 1.9).
+Whether that high parametric floor stems from synthetic pretraining coverage
+remains an open hypothesis outside the current causal scope.
 
 **ci-proto — the opposite signature.** Copy-band NMSE decays smoothly with
 context length (0.068 → 0.016 → 0.0059 → 0.0039 → 0.0030 at L = 1,2,4,8,16;

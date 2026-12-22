@@ -2,22 +2,22 @@
 
 ## TLDR
 
-Tests H1's recall-cliff prediction across two arms:
+**Role in main thesis:** Separates Timestral's dual engines for **Claim 1**
+and resolves **Diagnostics A & C** (`docs/README.md`):
 
-- **Tone arm** ($b = \{7, 8\} + 1/M$): **the cliff does not exist** —
-  Timestral extrapolates both arms to NMSE ≈ 0.005–0.01 already at $L = 2$
-  for every $M \in \{6, 8, 10, 12\}$ with no arm contrast, while ci-proto
-  charges smoothly. Pure-tone continuation is parametric (frequency-complete
-  at $L = 2$) and never needs patch retrieval.
-- **Motif arm** (white $M$-patch cycles, no parametric continuation): **the
-  exact $L = M + 1$ recall cliff appears in Timestral** across all
-  $M \in \{6, 8, 10, 12\}$. Timestral sits at NMSE = 1.000 through $L = M$
-  (the discriminator cell where target $R_1$ is in context but query $R_M$
-  has no observed successor) and drops 13–25× in a single step at
-  $L = M + 1$ (0.039–0.077; 0.023–0.029 by $L = M + 2$), confirming
-  content-based 1-gram successor matching (induction head) rather than
-  positional cyclic copy. ci-proto stays near 0.98–1.00 across $M \ge 8$
-  (0.81 at $M = 6, L = 12$).
+- **Tone arm** ($b = \{7, 8\} + 1/M$, **Diagnostic A**): **no recall cliff** —
+  Timestral extrapolates both arms to NMSE `0.0030–0.0120` already at $L = 2$
+  for every $M \in \{6, 8, 10, 12\}$ with no systematic large arm gap,
+  refuting literal whole-patch parroting on smooth tones and establishing a
+  fast 2-patch local spectral extrapolator. `ci-proto` charges smoothly.
+- **Motif arm** (white $M$-patch cycles, **Claim 1 + Diagnostic C**): **exact
+  $L = M + 1$ recall cliff in Timestral** across all $M \in \{6, 8, 10, 12\}$.
+  Timestral sits at NMSE = `1.000` through $L = M$ (the discriminator cell
+  where target $R_1$ is at position 1 but query $R_M$ has zero observed
+  successors, ruling out positional cyclic copy) and drops 13–25× in a single
+  step at $L = M + 1$ (`0.039–0.077`; `0.023–0.029` by $L = M + 2$), confirming
+  content-based 1-gram KV retrieval. `ci-proto` stays near `0.98–1.00` for
+  $M \ge 8$ (`0.811` at $M = 6, L = 12$).
 
 ## What it does
 
@@ -63,9 +63,11 @@ is the zero-IDF reference arm (never recovers).
 Median NMSE over 16 phases; `oracle_ls` ≈ 1e-15 everywhere.
 
 **Timestral — no cliff, falsification criterion met.** Both arms, all M:
-0.005–0.014 at $L = 2$, drifting down to 0.001–0.006 by $L = 20$, with no
-step at $L = M + 1$ and no b7/b8 difference (e.g. `b7` M=12: 0.007 → 0.003;
-`b8` M=12: 0.006 → 0.001). The "Recall@L = 0 for $L \le M$" prediction is
+`0.0030–0.0120` at $L = 2$ (`b7 M10` min `0.0030`, `b8 M6` max `0.0120`),
+drifting down to `0.0005–0.0021` by $L = 20$, with no step at $L = M + 1$ and
+no systematic large `b7/b8` separation (`b8/b7` median ratio ≤ `1.9×` at
+$L = 2$, up to `4.1×` at individual cells; e.g. `b7` M=12: `0.0040 → 0.0005`;
+`b8` M=12: `0.0035 → 0.0008`). The "Recall@L = 0 for $L \le M$" prediction is
 refuted for pure tones: two patches (64 samples, >14 cycles) suffice for
 Timestral to identify and extrapolate the tone. Together with Experiment
 01's L1 rotation floor (~0.15, where one patch carries phase but not
@@ -76,14 +78,14 @@ integer copy bands fail. The copy-band failure is specific to the
 zero-IDF degenerate case, not to any lack of tone knowledge.
 
 **ci-proto — smooth charging, no step, and an unexplained arm asymmetry.**
-`b7`: already 0.005–0.012 at $L = 2$, flat in $M$ and $L$ (≈0.003–0.01
-throughout). `b8`: higher and slowly decaying — 0.08–0.18 at $L = 2$ down to
-0.008–0.02 by $L = 12$–$16$, with the decay tail longer for larger $M$. No
-step at $L = M + 1$ in any condition. The `b8`-vs-`b7` gap at short $L$ (up
-to ~18×) was not predicted and is currently unexplained — possibly an
-interaction between the tone frequency and ci-proto's internal
-normalization/TTA path at very short contexts; flagged for follow-up rather
-than interpreted here.
+`b7`: already `0.0050–0.0080` at $L = 2$, flat in $M$ and $L$ (`≈ 0.003–0.01`
+throughout). `b8`: higher and slowly decaying — `0.08–0.18` at $L = 2$ down to
+`0.0031–0.0231` by $L = 12$–$16$, with the decay tail longer for larger $M$.
+No step at $L = M + 1$ in any condition. The `b8`-vs-`b7` gap at short $L$
+(up to `28.5×` at `M8, L2` and `37.3×` at `M8, L3`) was not predicted and is
+currently unexplained — possibly an interaction between tone frequency and
+ci-proto's internal normalization/TTA path at very short contexts; flagged
+for follow-up rather than interpreted here.
 
 ![cliff](figs/cliff.png)
 

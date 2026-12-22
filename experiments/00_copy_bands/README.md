@@ -2,12 +2,13 @@
 
 ## TLDR
 
-Replicates the workshop copy-paradox sweep on two contemporary ~200M TSFMs:
-natural continuations of pure tones over 60 bands. Timestral (RoPE attention)
-fails selectively on integer copy bands (median NMSE 0.117, worst band b=15 at
-0.98) while succeeding on 45/45 rotation bands (median 0.0014); ci-proto
-(Mamba-3 linear recurrence) shows no copy-band notch (copy median 0.0030,
-rotation median 0.0057).
+**Role in main thesis:** Motivating inversion for **Claim 1** (see
+`docs/README.md`). Replicates the copy-band paradox on two contemporary ~200M
+TSFMs over 60 pure-tone bands: Timestral (patched RoPE attention) fails
+selectively on grid-aligned integer copy bands (median NMSE `0.117`, worst
+`b=15` at `0.98`) while succeeding on 45/45 fractional rotation bands (median
+`0.0014`); `ci-proto` (Mamba-3 linear recurrence) shows no integer-band notch
+(copy `0.0030` vs rotation `0.0057`).
 
 ## What it does
 
@@ -36,8 +37,7 @@ The copy paradox replicates on Timestral and is absent in ci-proto
 
 - Every one of Timestral's 8 worst bands is an integer copy band; all 45
   rotation bands stay below 0.02. Timestral succeeds on the divisor copy bands
-  b = 1, 2, 4, 8 (periods 32/16/8/4 samples), consistent with the workshop
-  finding.
+  `b = 1, 2, 4, 8` (periods 32/16/8/4 samples).
 - ci-proto's worst bands are fractional high-frequency bands (b = 13.75 at
   0.115); error rises mildly with frequency but shows no integer-band notch.
 - `figs/examples.png`: at b = 7 (copy) Timestral's forecast drifts off the

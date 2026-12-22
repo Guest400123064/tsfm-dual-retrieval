@@ -2,15 +2,16 @@
 
 ## TLDR
 
-Tests H1's lexical-retrieval prediction against Level-2 "Spectral BM25":
-superpose two individually easy tones whose composite patch sequence repeats
-only every LCM(M1, M2) patches. Under whole-patch lexical matching,
-attention TSFMs should stay elevated until L = LCM + 1 where the parametric
-fallback is poor. **Result: falsified in all four arms** — both models are
-flat from L = 4 with no step at LCM + 1, extending Experiment 03's
-parametric-resolution finding to two-tone superpositions. The retrieval
-recall boundary is instead tested where no parametric shortcut exists:
-Experiment 03's random-motif arm.
+**Role in main thesis:** **Diagnostic A** (`docs/README.md`) — rules out the
+strawman claim that attention TSFMs are purely literal whole-patch N-gram
+parrots. On two-tone superpositions whose composite patch sequence repeats
+only every `LCM(M1, M2) ∈ {15, 20}` patches, **the LCM cliff is falsified in
+all four arms** (`invA/invB/oovA/oovB`): both Timestral (`0.007–0.017 →
+0.001–0.004`) and `ci-proto` (`0.014–0.049 → 0.002–0.012`) are already low at
+`L = 4 ≪ LCM` and decay smoothly with no LCM-locked plateau or step. Together
+with `Exp 03a`, this pins down Timestral's local 2–4-patch spectral
+extrapolation engine; the retrieval boundary itself is isolated on non-tonal
+waveforms in `Exp 03b`.
 
 ## What it does
 

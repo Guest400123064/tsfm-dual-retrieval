@@ -2,15 +2,16 @@
 
 ## TLDR
 
-Tests H1/H2's double dissociation: Timestral (attention) should fail on K=1
-zero-IDF cycles but copy never-before-seen random motifs once K >= 2 gives
-the context positive discriminability, while ci-proto (linear SSM) should
-pass K=1 and degrade as K grows. **Result: the dissociation replicates on all
-three constructions, and survives both controls** — at fixed context length
-ci-proto still degrades monotonically with K (0.036 → 0.99), so the trend is
-not a long-context artifact; and Timestral's K=1 failure is *not*
-length-invariant for smooth/walk (0.62 → 0.18 with more cycles), a
-qualification of the strict zero-IDF reading discussed below.
+**Role in main thesis:** Core evidence for **Claim 1** (architectural double
+dissociation) plus **Diagnostics B & F** (`docs/README.md`). On unseen random
+OOV motif cycles (`K ∈ {1..32}`, 3 constructions), Timestral fails at `K=1`
+(`0.620 / 1.108 / 1.001`) and drops to `≤ 0.005` from `K=2` through `K=32`,
+while `ci-proto` is best at `K=1` (`0.028–0.097`) and collapses monotonically
+toward zero with `K` (`0.905–0.990` at `K=32`). Both controls hold: fixing
+context at 96 patches (`Control A`) preserves `ci-proto`'s monotonic collapse
+(`0.036 → 0.990`, ruling out a long-context artifact), and sweeping `K=1`
+cycles (`Control B`) shows `smooth/walk` improve partially while `white` stays
+deadlocked (`1.001 → 0.982`), matching `Exp 01`'s causal-normalization leak.
 
 ## What it does
 
@@ -75,18 +76,19 @@ run left the linear ramp in, inflating Timestral's K=1 walk number to 1.82).
   smooth < white at fixed K is consistent with flatter spectra being harder
   to retain, but is also confounded with each construction's K=1 baseline and
   the NMSE=1 ceiling, so we do not read it as a clean "effective rank"
-  scaling. A literal state-capacity story is implausible at this scale
-  (ci-proto's per-layer state is ~10^5 entries vs ≤96 observed patches); the
-  limitation is in the pretrained dynamics/retrieval lag, not raw state size.
+  scaling. Because we do not measure hidden-state saturation directly, we
+  attribute this to pretrained long-lag decay / retrieval dynamics rather than
+  claiming raw state-byte exhaustion.
 - **Crossing.** The two curves cross between K=1 and K=2 in every
   construction.
 
 **Control A — the K trend is not a context-length artifact.** With the
 context fixed at 96 patches (white), ci-proto still degrades monotonically
 (0.036 → 0.054 → 0.103 → 0.251 → 0.695 → 0.990 for K = 1…32) while Timestral
-stays at 0.002–0.004 throughout. What remains confounded with K at fixed
-length is recall lag (R_1's last occurrence recedes K−1 patches) and
-repetition count.
+remains deadlocked at `K=1` (`0.980`) and stays at `0.002–0.004` for every
+`K ≥ 2` (`0.0026, 0.0025, 0.0022, 0.0023, 0.0037`). What remains confounded
+with K at fixed length is recall lag (R_1's last occurrence recedes K−1
+patches) and repetition count.
 
 **Control B — Timestral's K=1 failure is not length-invariant.** More cycles
 of the *same identical* patch help: smooth 0.620 → 0.206 → 0.183 and walk
