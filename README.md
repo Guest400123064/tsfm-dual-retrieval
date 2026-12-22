@@ -4,8 +4,7 @@ Mechanistic investigation of dual-engine dissociation, zero-IDF cold-start
 deadlock, and training-free parity-carrier dithering in patched Time Series
 Foundation Models (`Timestral` vs `ci-proto`).
 
-See **[`docs/README.md`](docs/README.md)** for the full thesis, claims,
-evidence tables, ruled-out alternative explanations, and roadmap.
+See **[`docs/BLOG.md`](docs/BLOG.md)** for the full Distill-style narrative essay, **[`docs/README.md`](docs/README.md)** for the structured claims/evidence summary, and **[`docs/AUDIT_AND_DECISION_LOG.md`](docs/AUDIT_AND_DECISION_LOG.md)** for the full log of gaps caught and fixes applied.
 
 ## Experiments
 
