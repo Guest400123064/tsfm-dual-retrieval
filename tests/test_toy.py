@@ -23,6 +23,18 @@ def test_prop1_exact_invariance_vs_symmetry_breaking():
     torch.testing.assert_close(
         out_rope, out_rope[:, :1].expand_as(out_rope), atol=1e-5, rtol=1e-5
     )
+    m_nope = ToyForecaster("rope", use_rope=False).eval()
+    m_nope.load_state_dict(m_rope.state_dict())
+    with torch.no_grad():
+        out_nope = m_nope(x_rep)
+        x_vary = torch.randn(2, 128)
+        assert not torch.allclose(m_rope(x_vary), m_nope(x_vary))
+    torch.testing.assert_close(
+        out_nope, out_nope[:, :1].expand_as(out_nope), atol=1e-5, rtol=1e-5
+    )
+    assert sum(p.numel() for p in m_nope.parameters()) == sum(
+        p.numel() for p in m_rope.parameters()
+    )
 
     for mixer in ("ssm", "rope_bos", "hybrid", "hybrid_bos"):
         torch.manual_seed(0)

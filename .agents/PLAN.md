@@ -2,75 +2,252 @@
 
 ## Status
 
-Narrative, code, and experiments 00–05 consolidated and verified against a
-clean-context adversarial audit (`agent-7`; all C1–C4 and M1–M7 resolved).
+Experiments 00–09 are implemented and their archived numerical results have been
+checked. All P0 identification/external-validity controls are now closed, with
+prefix dilution scoped to an effective-anchor-count contribution rather than a
+uniquely identified Softmax law. Remaining work is reproducibility, historical
+wording, and the final paper/blog freeze.
+
 Core thesis lives in [`docs/README.md`](../docs/README.md): **Surface
-Approximators, Not Dynamical Reasoners** (`Timestral-209M` vs `ci-proto`).
+Approximators, Not Dynamical Reasoners**. The main comparison is
+`Timestral-209M` vs `ci-proto`, with replications and controlled toy models in
+Experiments 06–07.
 
-Old toy-pretraining and resampling-only scaffolds (`05_toy_pretraining`,
-`06_alignment_backfire`, `model.py`, `corpus.py`, `alignment.py`) have been
-removed (still recoverable from commit `a064e87` when building Must-Do 2/3).
+### Interpretation to preserve
 
-Completed, audited, reproducible experiments (`P=32`, `horizon=32`, CPU):
+`K=1` / Zero-IDF does **not** imply that every grid-aligned sequence must have
+high error. The claim is that cross-patch retrieval/extrapolation loses its
+routing signal, so the model falls back to **parametric lookup**: success then
+depends on whether pretraining covered the case. Healthy `b=4` and divisor bands
+are positive controls for covered cases, not counterexamples. Experiment 07
+provides controlled causal evidence by moving the held-out notch and showing
+that RoPE copy failure follows the notch while OOV rotation can still succeed.
 
-- **Exp 00** (`experiments/00_copy_bands/`): pure-tone copy-band paradox
-  replicated (Timestral copy median `0.117` / worst `b=15` `0.98` vs rotation
-  `0.0014`; `ci-proto` `0.0030` vs `0.0057`).
+## Existing evidence
+
+All current experiments use `P=32` and, unless stated otherwise, `H=32`.
+
+- **Exp 00** (`experiments/00_copy_bands/`): pure-tone copy-band paradox;
+  Timestral copy median `0.117` / worst `b=15` `0.98` vs rotation `0.0014`;
+  `ci-proto` `0.0030` vs `0.0057`.
 - **Exp 01** (`experiments/01_single_token/`): diagonal-only attention masking
-  leaves copy bands largely intact (median `R² = 0.968/0.967`, 9/15 > 0.95)
-  while degrading rotation bands ~84× per-band median (93×/122× raw median);
-  `ci-proto` copy error decays 22× with `L`. Causal `asinh` normalization leak
-  noted as working hypothesis.
+  leaves copy bands largely intact (median `R²=0.968/0.967`) while degrading
+  rotation bands about 84× per-band median; `ci-proto` copy error decays with
+  `L`. Causal `asinh` normalization leakage remains a working hypothesis.
 - **Exp 02** (`experiments/02_double_dissociation/`): `K=1..32` OOV motif
-  double dissociation across `smooth` / detrended `walk` / `white`; Control A
-  (fixed 96 patches: `ci-proto` `0.036 → 0.990`, Timestral `K=1: 0.980`,
-  `K ≥ 2: 0.002–0.004`); Control B (`K=1` cycle sweep: `white` stays deadlocked
-  `1.001 → 0.982`).
-- **Exp 03** (`experiments/03_recall_cliff/`): tone arm falsifies pure-tone
-  recall cliff (`L=2` `0.0030–0.0120` → `L=20` `0.0005–0.0021`; `ci-proto`
-  short-`L` `b8/b7` gap up to `37.3×`); motif arm (`03b`) confirms exact
-  `L=M+1` 1-gram KV recall cliff (`L=M` discriminator = `1.000`, `L=M+1` drops
-  13–25× to `0.039–0.077`; `ci-proto` `0.98–1.00` for `M ≥ 8`).
-- **Exp 04** (`experiments/04_lcm_cliff/`): two-tone LCM cliff falsified in
-  all four arms (low at `L=4 ≪ LCM` and decaying smoothly with no LCM step).
-- **Exp 05** (`experiments/05_cold_start_basin_and_dither/`): exact 32-pt
-  orthogonal-projection harmonic contagion (`0.7·b4` subspace `0.0003 → 0.0670
-  / 0.0988`, 223–329×; `+0.05 iid` restores `vs_mix` 19.2× to `0.0108`),
-  paired moment-matched `iid`/`repK1`/`repK2` across all 5 bases including
-  stationary `ar1_0.95`, cold-start basin parameterized by adjacent-patch RMS
-  diff `d` (`linear_ramp`/`slow b=0.02` collapse at `d ≈ 0.02–0.06`; `iid` at
-  `d ≈ 0.07–0.14`; `b=0.37` recovers by `L=5–8`), and scale-normalized
-  `DC (+1/-1)` dithering (`src/retrieval/dither.py`, 62–313× recovery, 0.90–0.99
-  DC pass-through gain, 7–138× loss under `no_sub`/`wrong_sign` ablations).
+  dissociation across `smooth`, detrended `walk`, and `white`; fixed-96-patch
+  Control A gives `ci-proto` `0.036 → 0.990`, while Timestral changes from
+  `K=1: 0.980` to `K≥2: 0.002–0.004`.
+- **Exp 03** (`experiments/03_recall_cliff/`): tone arm supports rapid multi-
+  patch spectral extrapolation rather than a pure-tone recall cliff. The motif
+  arm establishes an exact `L=M+1` repetition-triggered successor-copying
+  boundary. Sparse one-shot induction is layout-dependent (`0.0490 / 0.5121 /
+  0.9951` at primary positions `0 / 8 / 13`). Repeating `A→B` at an independently
+  varied second position restores `0.0147 / 0.0224 / 0.0250`; dual successor
+  swaps track `Q` at `0.0158 / 0.0213 / 0.0251`, and all 18 layouts score
+  `<0.05`. Claim **repetition-supported successor copying**; the early-context
+  limitation is specific to sparse evidence.
+- **Exp 04** (`experiments/04_lcm_cliff/`): two-tone LCM cliff falsified in all
+  four arms; low error appears at `L=4 ≪ LCM` without an LCM step.
+- **Exp 05** (`experiments/05_cold_start_basin_and_dither/`): harmonic
+  contagion, moment-matched `iid`/`repK1`/`repK2`, finite cold-start basins,
+  and reversible dither recoveries. These support a routing degeneracy, not a
+  universal failure of every Zero-IDF input.
+- **Exp 06** (`experiments/06_multimodel_replication/`): TimesFM 3.0 and
+  Chronos-2 replications/positive controls, including diagonal masking,
+  `K=1..32`, cold-start, and dither arms.
+- **Exp 07 v2** (`experiments/07_controlled_pretraining/`): 60 runs over five
+  parameter-matched mixers, four carved notches, and three seeds. RoPE vs
+  GatedSSM shows the controlled double dissociation; `hybrid_bos` ranks first
+  on all four notches and retains `K=1..7` performance.
+- **Exp 08** (`experiments/08_real_world_and_gated_dither/`): strong recovery
+  on real ECG morphology after **per-beat annotation-based resampling**, plus
+  denoising backfire, prefix dilution, multi-step forecasts, and nonperiodic
+  zero-trigger controls. Duration-matched raw-clock and global-resampling
+  controls do **not** reproduce the collapse, so the ECG result is a
+  preprocessing stress test rather than evidence of an industrial failure.
+- **Exp 09** (`experiments/09_circle_map_ceiling/`): near-iso-spectral,
+  carrier-dominant Circle Map; 35/36 cells beat the local constant-frequency
+  baseline by **1.309–123×**. This rules out that baseline, not all harmonic
+  extrapolation mechanisms.
 
-- **Exp 06** (`experiments/06_multimodel_replication/`, Must-Do 1 **DONE**):
-  `TimesFM 3.0` (`R²_min = 0.999999999989` on 15/15 copy bands, 142–145×
-  rotation collapse, `K=1` 1.04–1.40 → `K≥2` 0.008–0.020, 5–10× wider basin
-  deadlocked through 50% `iid`, per-row `rand(1.0)` dithering cuts `repK1`
-  55× / `b=15` 63×) + `Chronos-2` (bidirectional + `reg_token` positive
-  control: `K=1..32` 0.002–0.003, exact `L=M+1` cliff).
-- **Exp 07 v2** (`experiments/07_controlled_pretraining/`, Must-Do 2 **DONE**):
-  60 runs (5 parameter-matched mixers `436,896–437,408` params × 4 carved
-  notches `5/7/8/11` × 3 seeds, `3000` steps, `batch=128`, fixed `L=16`
-  per-patch normalized random-phase motifs `K=1..7`): `rope` vs `GatedSSM`
-  double dissociation (`K=1: 1.003 vs 0.023`, 43×; `K=7: 0.0019 vs 0.601`,
-  316×); `rope` copy notches `0.974–1.258` vs OOV rotation `0.126–0.438`;
-  **`hybrid_bos` ranks #1 on 4/4 notches (`0.029–0.046`, 24–42× lower)** and
-  holds `K=1..7` at `0.0012–0.0017`.
-- **Exp 08** (`experiments/08_real_world_and_gated_dither/`, Must-Do 3 **DONE**):
-  stratified MIT-BIH ECG `s=32` / `s32_shift16` (`TimesFM 3.0`: `0.913 / 1.124`
-  → subtraction-free `[-p_1]` prefix `0.0419 / 0.0379`, 22–30×, beating parity
-  dither `0.081 / 0.051`; `H=128`: `1.021 → 0.0591`, 17×); distortion-free
-  denoising sweep on both `pulse_comb_s32` (Timestral 123× backfire cured by
-  `g(0.985)`) and `ecg_beat_s32`; long-context prefix dilution `L=4..128`
-  (Timestral zero dilution to 4,096 steps; TimesFM 3.0 holds to `L=64`); NAB +
-  `AR(1)` 0.0% trigger rate (`max_abs_diff = 0.0`).
-- **Exp 09** (`experiments/09_circle_map_ceiling/`, Diag G **DONE**):
-  iso-spectral Circle Map (`b=2.37`, `m=0..3`) — all 4 models beat local
-  const-freq 10–123× in 35/36 cells (positive capability boundary contrasting
-  with routing pathologies).
+## Remediation roadmap
 
-## Next
+Work in order. Do not strengthen a manuscript claim until its acceptance check
+passes; if an experiment is inconclusive, keep the narrower claim and record the
+result rather than adding another speculative mechanism.
 
-All experiments (`Exp 00–09`) and 3 clean-context audits are complete. Ready
-for walkthrough of `docs/AUDIT_AND_DECISION_LOG.md` & `Exp 00–09` with user.
+### P0.1 — Make the Exp 03b retrieval mechanism identifiable — **DONE**
+
+**Gap.** At `L=M+1`, the current sequence simultaneously introduces the first
+content successor and the first evidence of global period `M`. A purely
+periodic-position algorithm exactly reproduces the archived cliff boundaries.
+
+**Minimal experiment.** Add a fixed-`L`, non-periodic induction battery. Embed
+one random OOV bigram `[A,B]` among otherwise unique random filler motifs and
+end with query `A`; the target is `B`. Independently vary the bigram's absolute
+position and the query lag. Add two matched-pair interventions:
+
+- query swap: keep history and positions fixed, change the final query from `A`
+  to another historical motif `C`, so the target changes from `B` to `D`;
+- successor swap: keep query and positions fixed, replace historical successor
+  `B` with `Q`, so the prediction must track the current context's value.
+
+Content and periodic routes may coexist; no arm requires the periodic route to
+fail. Position information may also be part of induction (finding the successor
+requires `+1`). What must be ruled out is content-independent fixed-position or
+fixed-lag copying.
+
+**Acceptance.** The content successor oracle must solve the battery, while
+fixed-position/fixed-lag baselines fail across the sweep. Low model error must
+generalize across positions/lags, and predictions must track both query and
+successor swaps. This supports **functional content-addressed 1-gram
+induction**, not a claim to have identified a unique internal attention circuit.
+
+**Outcome.** Sparse one-shot position/lag generalization was falsified, but the
+supported follow-up overturned a general early-gate interpretation. With two
+independently positioned `A→B` examples, all 18 layouts reach Timestral NMSE
+`<0.05`; primary-position medians are `0.0147 / 0.0224 / 0.0250`, and dual
+successor swaps track `Q` at `0.0158 / 0.0213 / 0.0251`. Fixed-position/lag
+rules score `1.50–1.75`, while `ci-proto` remains near 1. The manuscript now
+uses **repetition-supported successor copying**. Sparse query swaps supply the
+query-sensitivity evidence; the supported arm repeats only the successor swap,
+so no unique internal circuit is claimed.
+
+**Deliverables.** Deterministic JSON, discriminating figures/tables, unit tests
+for sequence construction and matched pairs, and aligned updates to Exp 03,
+`docs/README.md`, `docs/BLOG.md`, and the audit log are complete.
+
+### P0.2 — Put Exp 08 on a real sampling clock and add deployment baselines — **DONE (claim narrowed)**
+
+**Gap.** Current ECG inputs and targets are constructed by resampling every
+R-peak-delimited beat to exactly `s` points. Gate parameters are selected on the
+same experiment set, and aggregate medians hide patient/window heterogeneity.
+
+**Minimal experiment.**
+
+- Add raw-clock and global-resampling arms that do not use future beat
+  annotations to construct the model input or target grid.
+- Keep the current beat-aligned arm as a clearly labeled stress test.
+- Add recursive seasonal-naive (`lag=s`) and persistence baselines.
+- Report per-record distributions, worst windows, and pooled medians; tune gate
+  threshold/epsilon on patient-disjoint validation records and evaluate once on
+  held-out records.
+- Replace the unreproduced exploratory unaligned `adj_cos=0.11–0.39` with the
+  checked-in per-grid values; retain the old range only as superseded history.
+
+**Acceptance.** A real-clock arm must demonstrate the alignment/denoising
+backfire before the text calls it an industrial sampling failure. Recovery
+claims must state whether performance merely returns to seasonal-naive level or
+exceeds it. All real-world plots must expose record 121-style residual failures
+rather than relying only on pooled medians.
+
+**Outcome.** The acceptance condition for an industrial failure was **not met**.
+Native 360 Hz with `4928/308` context/horizon samples gives Timestral/TimesFM3
+`0.6755/0.8079` versus seasonal-naive `1.6736`; global `s=32` gives
+`0.4343/0.5186`, the lowest median among global grids, and has adjacent cosine
+`0.285`. All ten leave-one-record-out folds select `bare`. Per-window/per-record
+distributions and worst cases are archived, including record 121. Documents now
+scope the strong beat-warp recovery to an annotation-based preprocessing stress
+test. PTB-XL/Traffic remain optional generalization checks, not a reason to
+search for a supporting real-clock result.
+
+### P0.3 — Isolate prefix-count dilution from RoPE position effects — **DONE (claim scoped)**
+
+**Gap.** Scaling prefix count with context length changes token count, RoPE
+positions, and input distribution together.
+
+**Minimal experiment.** Add a fixed-effective-prefix-count positional placebo
+matched for total context length and the nearest anchor position, plus a NoPE
+toy-attention arm where only token count changes. Reuse the existing prefix
+implementation and metrics. The black-box control extends Exp 08 Part D on the
+same inputs. The toy control trains paired RoPE/NoPE models on the Exp 07
+`notch7` corpus for three seeds, then evaluates `repK1` and carved `b=7` at
+`L=16..128` with one, proportional, and position-matched placebo prefixes.
+
+**Acceptance.** Claim count dilution as the mechanism only if the effect survives
+without RoPE and the position-matched placebo does not reproduce it. Until then,
+all documents must say **consistent with prefix-count dilution**, not proof of
+Softmax count scaling rather than RoPE decay.
+
+**Outcome.** On TimesFM 3.0 at `L=128`, single/proportional/placebo NMSE is
+`0.0465 / 0.0112 / 0.0240` on `repK1` and `0.2085 / 0.0202 / 0.4416` on `b=15`.
+The position-matched placebo only partly helps `repK1` and worsens `b=15`, so
+position and total token count alone do not reproduce the recovery. Paired
+parameter-identical toy models retain the directional count benefit without
+RoPE in all three seeds on both probes: NoPE single/proportional/placebo medians
+are `0.7485 / 0.4447 / 1.3878` on `repK1` and `1.2035 / 1.0123 / 1.5729` on
+carved `b=7`. However, absolute toy errors remain high and the RoPE toy does not
+reproduce flagship-level prefix recovery. The supported claim is an
+**effective-anchor-count contribution not reducible to RoPE position alone**,
+not proof of literal Softmax `m/(L+m)` weights or a sufficient universal cure.
+
+### P0.4 — Align the K=1 claim everywhere with training-coverage fallback — **DONE**
+
+**Required wording.** Zero-IDF removes/degrades the cross-patch routing signal;
+the fallback is parametric lookup, whose error is conditional on training
+coverage. It is not a deterministic high-error law for all aligned sequences.
+
+**Action.** Audit all README/docs/figure captions for universal-deadlock
+language. Explicitly use healthy `b=4`, divisor bands, and Exp 07 notch movement
+as the joint evidence for coverage-dependent fallback. Distinguish controlled
+toy causality from what can be inferred about black-box pretrained models.
+
+**Acceptance.** No statement implies that `K=1` alone is sufficient for high
+error, and every strong routing claim points to its corresponding control.
+
+**Outcome.** A repository-wide wording audit found no remaining universal
+high-error claim. The main documents explicitly use coverage-dependent
+parametric fallback and cite healthy divisor bands plus Exp 07 notch movement.
+Prefix-dilution causal wording was separately downgraded until the scoped P0.3
+outcome above.
+
+### P1.1 — Correct and bound the Circle Map conclusion
+
+- Replace `10–123×` with `1.309–123×` everywhere.
+- Use `near-iso-spectral` or `carrier-dominant`, not identical spectra.
+- State that beating local constant-frequency extrapolation can be explained by
+  multi-harmonic extrapolation; do not claim identification of a latent phase
+  map or instantaneous nonlinear velocity without a separate discriminator.
+- Add a compact harmonic-extrapolation baseline only if needed to support a
+  stronger claim; otherwise keep the current capability-boundary conclusion.
+
+### P1.2 — Make model and data inputs reproducible
+
+- Record resolved Hugging Face commit SHA and relevant package versions in every
+  newly generated model result, not just the model name.
+- Backfill revisions only when the exact cached snapshot can be identified;
+  otherwise rerun the affected core result rather than guessing provenance.
+- Pin the NAB upstream commit and record raw-file SHA256 manifests while keeping
+  raw data ignored.
+- Ensure each default `make` target regenerates its reported tables and figures,
+  including any data-download prerequisite or a clear fail-fast instruction.
+
+**Acceptance.** A clean checkout can identify the exact code, model weights, and
+raw bytes behind every final headline result.
+
+### P1.3 — Clean historical and regression-test wording
+
+- Mark old Exp 07 8000-step and old ECG sections in the audit log as superseded
+  v1, with links to the current v2 sections.
+- In Exp 08 Part C, actually execute the gated-prefix zero-regression path or
+  narrow the statement to the directly measured dither path plus the derived
+  zero-trigger implication.
+- Keep the existing GitHub-compatible math syntax; do not reintroduce
+  `\(...\)` or `\[...\]` delimiters.
+
+## Final verification and narrative freeze
+
+1. Run `uv run ruff check .`, `uv run ruff format --check .`, `uv run ty check`,
+   and `uv run pytest` after implementation changes.
+2. Rerun every affected experiment end to end from its default Makefile target;
+   recompute headline metrics from archived predictions and inspect every new
+   figure at final size.
+3. Check that README, experiment READMEs, blog, plan, and audit log use the same
+   current numbers and claim strength. Preserve negative/inconclusive results.
+4. Request a final clean-context adversarial audit focused only on unresolved
+   identification and external-validity gaps.
+5. Freeze the story only after P0 items pass or are explicitly narrowed. The
+   robust core is the observed double dissociation, coverage-dependent K=1
+   fallback, cold-start recovery, and controlled toy causality—not a claim that
+   every aligned sequence fails or that one baseline identifies a unique circuit.

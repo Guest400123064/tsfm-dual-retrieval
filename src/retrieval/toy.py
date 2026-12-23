@@ -44,16 +44,21 @@ class PatchEmbedding(nn.Module):
 
 
 class CausalRoPEAttention(nn.Module):
-    """Causal multi-head self-attention with RoPE on Q/K only (V position-free)."""
+    """Causal multi-head self-attention with optional RoPE on Q/K (V position-free)."""
 
     def __init__(
-        self, dim: int, num_heads: int = 4, rope_base: float = 10000.0
+        self,
+        dim: int,
+        num_heads: int = 4,
+        rope_base: float = 10000.0,
+        use_rope: bool = True,
     ) -> None:
         super().__init__()
         if dim % num_heads:
             raise ValueError("dim must be divisible by num_heads")
         self.num_heads = num_heads
         self.head_dim = dim // num_heads
+        self.use_rope = use_rope
         self.qkv = nn.Linear(dim, 3 * dim, bias=False)
         self.out = nn.Linear(dim, dim, bias=False)
         half = self.head_dim // 2
@@ -75,8 +80,11 @@ class CausalRoPEAttention(nn.Module):
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         b, n, d = x.shape
         q, k, v = self.qkv(x).chunk(3, dim=-1)
-        q = self._rope(q.view(b, n, self.num_heads, self.head_dim))
-        k = self._rope(k.view(b, n, self.num_heads, self.head_dim))
+        q = q.view(b, n, self.num_heads, self.head_dim)
+        k = k.view(b, n, self.num_heads, self.head_dim)
+        if self.use_rope:
+            q = self._rope(q)
+            k = self._rope(k)
         v = v.view(b, n, self.num_heads, self.head_dim)
         out = F.scaled_dot_product_attention(
             q.transpose(1, 2), k.transpose(1, 2), v.transpose(1, 2), is_causal=True
@@ -150,6 +158,7 @@ class ToyForecaster(nn.Module):
         patch_size: int = PATCH,
         hidden_size: int = 128,
         num_heads: int = 4,
+        use_rope: bool = True,
     ) -> None:
         super().__init__()
         if mixer not in MIXERS:
@@ -164,8 +173,8 @@ class ToyForecaster(nn.Module):
         )
         if mixer in ("rope", "rope_bos"):
             layer_mixers: list[nn.Module] = [
-                CausalRoPEAttention(hidden_size, num_heads),
-                CausalRoPEAttention(hidden_size, num_heads),
+                CausalRoPEAttention(hidden_size, num_heads, use_rope=use_rope),
+                CausalRoPEAttention(hidden_size, num_heads, use_rope=use_rope),
             ]
         elif mixer == "ssm":
             layer_mixers = [
@@ -175,7 +184,7 @@ class ToyForecaster(nn.Module):
         else:
             layer_mixers = [
                 GatedComplexSSM(hidden_size),
-                CausalRoPEAttention(hidden_size, num_heads),
+                CausalRoPEAttention(hidden_size, num_heads, use_rope=use_rope),
             ]
         self.blocks = nn.ModuleList(Block(m, hidden_size) for m in layer_mixers)
         self.head = nn.Linear(hidden_size, patch_size)

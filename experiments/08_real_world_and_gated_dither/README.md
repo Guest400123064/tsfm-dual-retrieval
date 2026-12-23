@@ -7,6 +7,15 @@ using stratified MIT-BIH clinical ECG (20 windows across 5 patients, beat-only
 `med_rr`, canonical beat-boundary slicing), a distortion-free denoising sweep,
 multi-patch horizons (`H=32..128`), and non-periodic zero-regression controls:
 
+- **Real-clock falsification:** Global affine resampling with rates estimated
+  only from prior RR annotations does **not** reproduce the beat-warp collapse.
+  Global median adjacent cosine is `0.077–0.285`; `s=32` is the lowest-error
+  grid for both models (`Timestral 0.4343`, `TimesFM 3.0 0.5186`). On the
+  duration-matched native 360 Hz arm, errors are `0.6755/0.8079` versus
+  seasonal-naive `1.6736`. Every leave-one-record-out fold selects `bare`. The
+  beat-aligned result below is
+  therefore a preprocessing stress test, not evidence of an ordinary sampling
+  failure.
 - **Real MIT-BIH ECG `s = 32` backfire (phase-invariant) & 1-patch `[-p_1]`
   prefix anchor:** Across `s ∈ {28, 30, 34, 36}`, `TimesFM 3.0` stays at
   `0.025–0.054` (`ptp_ratio = 0.90–0.97`). At `s = 32` (`adj_cos = 0.978`),
@@ -42,6 +51,10 @@ multi-patch horizons (`H=32..128`), and non-periodic zero-regression controls:
   prefix fails on `TimesFM 3.0` by `L = 16` (`1.061`). Both wrappers record
   **0.0% trigger rate (`max_abs_diff = 0.0`)** on 24 real NAB windows
   (`cos_max = 0.575`) and 16 stationary `AR(1)` windows (`cos_max = 0.441`).
+- **P0.3 count/position control:** Position-matched placebo does not reproduce
+  TimesFM 3.0's proportional-prefix recovery. NoPE retains directional count
+  gains in all three seeds, but absolute toy errors stay high; this supports an
+  effective-anchor-count contribution, not a literal Softmax weight law.
 
 ## What it does
 
@@ -56,11 +69,36 @@ multi-patch horizons (`H=32..128`), and non-periodic zero-regression controls:
   narrow-basin check on `Timestral` in Part B); `DC (+1/-1)` at `eps/std =
   0.25` for `Timestral` and true per-row independent `rand` at `eps/std =
   1.00` for `TimesFM 3.0`.
+- **P0.3 mechanism controls:** The positional placebo matches the proportional
+  arm's total length and nearest-anchor position but replaces all earlier
+  anti-phase anchors with ordinary first-patch fillers. `nope_prefix_sweep.py`
+  trains paired parameter-identical 2L RoPE/NoPE models on Exp 07's `notch7`
+  corpus (3 seeds), evaluating unseen `repK1` and carved `b=7` at `L=16..128`.
 - **Metrics:** Median NMSE (IQR in `outputs/sweep.json`), peak-to-peak range
   ratio (`ptp_ratio = median(ptp(pred) / ptp(target))`), trigger rate, and
   `max_abs_diff`.
 
 ## Results
+
+### A0 — Real-clock/global-resampling control (20 windows)
+
+Global grids use one affine time axis per window, with the rate estimated from
+RR annotations before that window. They cover 16 patches of context and one
+future beat, without per-beat warping. The raw arm stays at native 360 Hz and
+uses `4928/308` context/horizon samples (approximately 16/1 median RR
+intervals). All leave-one-record-out folds select `bare`; panels B/C show each
+held-out patient.
+
+| grid | adj cos | persistence | seasonal naive | `Timestral` bare | `TimesFM 3.0` bare |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `raw_native` | 0.275 | 0.9853 | 1.6736 | 0.6755 | 0.8079 |
+| `global_s28` | 0.077 | 0.9999 | 1.4213 | 0.6568 | 0.8379 |
+| `global_s30` | 0.212 | 0.9907 | 0.8466 | 0.6805 | 0.5943 |
+| **`global_s32`** | **0.285** | 1.1137 | 1.2586 | **0.4343** | **0.5186** |
+| `global_s34` | 0.148 | 0.9904 | 1.1509 | 0.5648 | 0.6312 |
+| `global_s36` | 0.126 | 1.1031 | 1.4183 | 0.5702 | 0.9020 |
+
+![real_clock_validation](figs/real_clock_validation.png)
 
 ### A — Real MIT-BIH ECG beat-alignment (`s = 28..36` + `s32_shift16`, 20 windows)
 
@@ -110,8 +148,24 @@ multi-patch horizons (`H=32..128`), and non-periodic zero-regression controls:
     `[zero]` fails by `L = 16` (`1.061`). Scaling prefix count proportionally
     (`m = max(1, L // 32)` or `L // 16`) eliminates dilution completely at
     `L = 128` (`repK1`: `0.0112` / `0.0080`, **130×**; `b=15`: `0.0202` /
-    `0.0112`, **159×**), proving dilution is pure Softmax `m / (L + m)` count
-    scaling rather than RoPE distance decay.
+    `0.0112`, **159×**).
+  - **Position-matched placebo at `L=128`:** Single/proportional/placebo NMSE is
+    `0.0465 / 0.0112 / 0.0240` on `repK1` and `0.2085 / 0.0202 / 0.4416` on
+    `b=15`. Matching total length and the nearest anchor position gives only
+    partial recovery on `repK1` and worsens `b=15`; effective anchors matter.
+  - **Paired RoPE/NoPE toys (3 seeds, `notch7`):** At `L=128`, median
+    single/proportional/placebo NMSE is:
+
+    | mixer | `repK1` | carved `b=7` |
+    | --- | --- | --- |
+    | RoPE | `0.9913 / 0.9299 / 1.1307` | `1.2200 / 1.1952 / 1.2446` |
+    | NoPE | `0.7485 / 0.4447 / 1.3878` | `1.2035 / 1.0123 / 1.5729` |
+
+    All 12 paired seed/probe comparisons favor multiple effective anchors over
+    one, and all 12 show placebo worse than one anchor. The direction survives
+    without RoPE, but absolute errors remain high and the RoPE toy does not
+    reproduce flagship-level recovery. Claim an effective-anchor-count
+    contribution, not literal Softmax `m/(L+m)` weights or a sufficient cure.
 - Non-aligned controls (`H = 32` & `H = 96`): 24 real NAB windows
   (`cos_max = 0.575`) and 16 `AR(1)` windows (`cos_max = 0.441`) both record
   **`trigger_rate = 0.00`**, **`max_abs_diff = 0.0`**.
@@ -124,8 +178,10 @@ multi-patch horizons (`H=32..128`), and non-periodic zero-regression controls:
 
 ```sh
 make data   # downloads MIT-BIH + NAB into git-ignored data/
-make        # runs sweep + generates both figures
+make        # both black-box sweeps, paired toy training, and all three figures
 ```
 
-Artifacts: `outputs/sweep.json`, `figs/real_world_and_gating.png`,
-`figs/prefix_vs_dither.png`.
+Toy defaults: `STEPS=3000 BATCH=128 SEEDS="0 1 2"`; `.venv-gpu` is used when
+available. Artifacts: `outputs/sweep.json`, `outputs/real_clock_sweep.json`,
+`outputs/nope_prefix_sweep.json`, `figs/real_world_and_gating.png`,
+`figs/prefix_vs_dither.png`, and `figs/real_clock_validation.png`.

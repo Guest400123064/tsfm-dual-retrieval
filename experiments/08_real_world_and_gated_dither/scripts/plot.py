@@ -261,6 +261,21 @@ def _plot_prefix_vs_dither(data: dict, out_path: Path) -> None:
             markersize=3.5,
             label="TimesFM 3.0 + (L/32)×[-p1]",
         )
+        placebo_ys = [
+            pd["timesfm3"][sname][f"L{n}"].get(
+                "position_placebo_32",
+                pd["timesfm3"][sname][f"L{n}"]["neg_first"],
+            )["median"]
+            for n in ls
+        ]
+        ax.plot(
+            ls,
+            placebo_ys,
+            color=MUTED,
+            linestyle="--",
+            marker="x",
+            label="TimesFM 3.0 + positional placebo",
+        )
         ax.set_xscale("log", base=2)
         ax.set_yscale("log")
         ax.set_xticks(ls)

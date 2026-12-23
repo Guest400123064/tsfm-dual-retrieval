@@ -165,9 +165,11 @@ def prefix_anchor_forecast(
       mean (``2*mu - p_1``), preserving global mean/variance while giving
       maximal anti-phase contrast (``cos = -1``) against identical patches.
     - ``"zero"``: prepends zero patch(es) (control).
+    - ``"position_placebo"``: uses ordinary copies of the first patch except
+      for one anti-phase anchor at the nearest prefix position. This matches
+      the length and anchor position of ``"neg_first"`` with the same count.
     - ``n_prefix`` or ``ratio`` (e.g. ``1/32``): scales prefix count with
-      context length ``L`` (``max(1, round(L * ratio))``) to eliminate
-      Softmax ``1/(L+1)`` count dilution on long contexts.
+      context length ``L`` (``max(1, round(L * ratio))``).
     """
     x = np.asarray(x, dtype=np.float32)
     if x.ndim != 2 or x.shape[1] < patch or x.shape[1] % patch != 0:
@@ -179,14 +181,18 @@ def prefix_anchor_forecast(
         n_prefix = max(1, round(n_ctx * ratio)) if ratio > 0.0 else 1
     if n_prefix <= 0:
         raise ValueError("n_prefix must be positive")
-    if kind == "neg_first":
+    if kind in ("neg_first", "position_placebo"):
         mu = x.mean(axis=1, keepdims=True)
         one = (2.0 * mu - x[:, :patch]).astype(np.float32)
     elif kind == "zero":
         one = np.zeros((len(x), patch), dtype=np.float32)
     else:
         raise ValueError(f"unknown prefix kind: {kind}")
-    pref = np.tile(one, (1, n_prefix)) if n_prefix > 1 else one
+    if kind == "position_placebo" and n_prefix > 1:
+        fillers = np.tile(x[:, :patch], (1, n_prefix - 1))
+        pref = np.concatenate([fillers, one], axis=1)
+    else:
+        pref = np.tile(one, (1, n_prefix)) if n_prefix > 1 else one
     return np.asarray(predict_fn(np.concatenate([pref, x], axis=1)), dtype=np.float32)
 
 

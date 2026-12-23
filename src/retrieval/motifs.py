@@ -85,6 +85,62 @@ def partial_cycle(
     return context, target
 
 
+def induction_battery(
+    length: int,
+    primary: int,
+    secondary: int,
+    seed: int,
+    n: int = PATCH,
+) -> dict[str, tuple[np.ndarray, np.ndarray]]:
+    """Non-periodic induction, query-swap, and successor-swap matched cases."""
+    bigrams = (primary, primary + 1, secondary, secondary + 1)
+    if length < 6 or min(bigrams) < 0 or max(bigrams) >= length - 1:
+        raise ValueError("bigrams must fit before the final query")
+    if len(set(bigrams)) != 4:
+        raise ValueError("primary and secondary bigrams must not overlap")
+    rng = np.random.default_rng(seed)
+    tokens = np.stack([motif("white", rng, n) for _ in range(length + 1)])
+    base = tokens[:length].copy()
+    base[-1] = base[primary]
+    query_swap = base.copy()
+    query_swap[-1] = base[secondary]
+    successor_swap = base.copy()
+    successor_swap[primary + 1] = tokens[length]
+
+    def flatten(patches: np.ndarray) -> np.ndarray:
+        return patches.reshape(-1).astype(np.float32)
+
+    return {
+        "induction": (flatten(base), base[primary + 1].astype(np.float32)),
+        "query_swap": (flatten(query_swap), base[secondary + 1].astype(np.float32)),
+        "successor_swap": (
+            flatten(successor_swap),
+            tokens[length].astype(np.float32),
+        ),
+    }
+
+
+def supported_induction_battery(
+    length: int,
+    primary: int,
+    secondary: int,
+    seed: int,
+    n: int = PATCH,
+) -> dict[str, tuple[np.ndarray, np.ndarray]]:
+    """Two consistent A→B examples, with a matched two-successor swap."""
+    battery = induction_battery(length, primary, secondary, seed, n)
+    context, target = battery["induction"]
+    replacement = battery["successor_swap"][1]
+    patches = context.reshape(length, n).copy()
+    patches[secondary : secondary + 2] = patches[primary : primary + 2]
+    successor = patches.copy()
+    successor[[primary + 1, secondary + 1]] = replacement
+    return {
+        "supported": (patches.reshape(-1), target),
+        "supported_successor_swap": (successor.reshape(-1), replacement),
+    }
+
+
 def oracle_nn(context: np.ndarray, n: int = PATCH) -> np.ndarray:
     """Nearest-neighbor patch retrieval: copy the successor of the context
     patch most similar to the last one (excluding the last patch itself)."""
@@ -98,3 +154,12 @@ def oracle_nn(context: np.ndarray, n: int = PATCH) -> np.ndarray:
 def persistence(context: np.ndarray, n: int = PATCH) -> np.ndarray:
     """Repeat the last patch."""
     return np.asarray(context, dtype=float)[-n:]
+
+
+def seasonal_naive(context: np.ndarray, lag: int, horizon: int) -> np.ndarray:
+    """Recursively repeat the last ``lag`` observations."""
+    x = np.asarray(context, dtype=float).reshape(-1)
+    if lag <= 0 or lag > len(x) or horizon <= 0:
+        raise ValueError("require 0 < lag <= len(context) and positive horizon")
+    repeats = (horizon + lag - 1) // lag
+    return np.tile(x[-lag:], repeats)[:horizon]

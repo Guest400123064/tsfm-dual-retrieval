@@ -502,8 +502,19 @@ def main() -> None:
                             ratio=1 / 16,
                         ),
                     )
+                    p_placebo = cached_array(
+                        cache_dir,
+                        f"v1_{mname}_dil_{sname}_L{n_patches}_position_placebo_r32",
+                        lambda lx=lx, mn=mname, md=model: prefix_anchor_forecast(
+                            lambda a: forecast(mn, md, a, batch=16, horizon=PATCH),
+                            lx,
+                            kind="position_placebo",
+                            ratio=1 / 32,
+                        ),
+                    )
                     entry_d["neg_ratio_32"] = _nmse_stats(p32, ly)
                     entry_d["neg_ratio_16"] = _nmse_stats(p16, ly)
+                    entry_d["position_placebo_32"] = _nmse_stats(p_placebo, ly)
                 prefix_dilution[mname][sname][f"L{n_patches}"] = entry_d
             print(
                 f"  dil {mname:9s} {sname:11s} L16/64/128 neg="

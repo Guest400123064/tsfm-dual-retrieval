@@ -208,3 +208,20 @@ def test_prefix_anchor_preserves_stats_and_antiphase():
         patch=32,
     )
     assert long_seen[0] == (64 + 2) * 32
+
+    placebo_seen = []
+    prefix_anchor_forecast(
+        lambda a: (placebo_seen.append(a.copy()), a[:, -32:])[1],
+        x_long,
+        kind="position_placebo",
+        ratio=1 / 32,
+        patch=32,
+    )
+    placebo = placebo_seen[0]
+    np.testing.assert_array_equal(placebo[:, :32], x_long[:, :32])
+    np.testing.assert_allclose(
+        placebo[:, 32:64] - x_long.mean(axis=1, keepdims=True),
+        -(x_long[:, :32] - x_long.mean(axis=1, keepdims=True)),
+        atol=1e-5,
+    )
+    np.testing.assert_array_equal(placebo[:, 64:], x_long)

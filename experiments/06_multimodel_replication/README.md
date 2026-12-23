@@ -22,7 +22,7 @@ across contemporary 2025–2026 flagships (`docs/README.md`):
 - **`Chronos-2` (`amazon/chronos-2`, native `P=16`, bidirectional T5 + RoPE +
   `reg_token`):** Positive architectural control on its native `P=16` grid —
   immune to `K=1` deadlock across all constructions (`K=1..32: 0.0019–0.0032`),
-  yet still exhibits the exact `L = M + 1` 1-gram KV recall cliff
+  yet still exhibits the exact `L = M + 1` repetition-triggered successor-copying cliff
   (`L=M: 1.000–1.002 → L=M+1: 0.0062–0.0674`). Direct ablation shows zeroing
   `context_time_enc` alone leaves `K=1` intact (`0.0023 → 0.0025`), whereas
   masking `reg_token` causes global routing degradation across both `K=1`

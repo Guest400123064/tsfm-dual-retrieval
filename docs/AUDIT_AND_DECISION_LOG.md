@@ -80,10 +80,10 @@ walkthrough reference before final paper drafting.
   out the strawman "literal whole-patch parrot" hypothesis and establishing a
   fast 2–4-patch local spectral extrapolator). Added **`03b` (white `M`-patch
   motif cycles, `M ∈ {6,8,10,12}`)** where no parametric continuation exists —
-  which immediately revealed the exact `L = M + 1` 1-gram KV recall cliff
-  (`L = M` discriminator = `1.000` across all `M`, single-step 13–25× drop at
-  `L = M + 1`, proving content-based successor matching rather than positional
-  cyclic copy).
+  which immediately revealed the exact `L = M + 1` repetition-triggered
+  successor-copying cliff (`L = M = 1.000` across all `M`, single-step 13–25×
+  drop at `L = M + 1`). The original interpretation as proof of content-based
+  rather than positional copying was **invalid and is superseded by Section 12**.
 - **Numbers audit fix (audit #2, C4):** Corrected `03a` tone-arm summary ranges
   in `03_recall_cliff/README.md` and `docs/README.md` to exact JSON values
   (`L=2: 0.0030–0.0120`, `L=20: 0.0005–0.0021`, `ci-proto` `b8/b7` short-`L`
@@ -179,7 +179,9 @@ walkthrough reference before final paper drafting.
   collapse in `TimesFM 3.0` (`0.0213 → 1.0652`, R-peak ratio `0.95 → 0.48`)
   and a 2.6× bump in `Timestral` (`0.0121 → 0.0320`), both rescued by the
   similarity-gated wrapper (`TimesFM 3.0 → 0.0510`, R-peak `0.91`; `Timestral
-  → 0.0161`) with zero triggers at `s ∈ {28, 30, 34, 36}`.
+  → 0.0161`) with zero triggers at `s ∈ {28, 30, 34, 36}`. The exploratory
+  unaligned cosine range above is superseded by Section 13's checked-in sweep
+  and must not be cited as a current result.
 - **Catch 2 (Moving-average blur confound vs distortion-free denoising):** An
   initial moving-average pre-smoothing test (`w = 3, 5, 7`) blunted the sharp
   spike in the input itself, confounding waveform distortion with zero-IDF
@@ -261,5 +263,149 @@ walkthrough reference before final paper drafting.
     0.055`), and dilutes at `L=128` (`0.047 / 0.209`). Keeping prefix count
     proportional (`ratio = 1/32` or `1/16`, i.e., `m = 4` or `8` copies of
     `[-p_1]` at `L=128`) completely eliminates dilution (`repK1: 0.0112 /
-    0.0080`; `b=15: 0.0202 / 0.0112`, 159× recovery), proving Softmax count
-    dilution `m / (L + m)` rather than RoPE distance decay.
+    0.0080`; `b=15: 0.0202 / 0.0112`, 159× recovery). This is consistent with
+    Softmax count dilution `m / (L + m)`, but the original design also shifts
+    RoPE positions. Section 15 supersedes this historical interim wording with
+    the position-matched and NoPE controls.
+
+
+## 12. Exp 03 Non-Periodic Induction Audit — Content vs Position and Early-Context Gate
+
+- **Fatal identification gap in the original reading:** At `L=M+1`, the first
+  query successor and first evidence of global period `M` arrive together. A
+  periodic-position baseline exactly reproduced every archived cliff boundary,
+  so `L=M` failure plus `L=M+1` success could not prove content-based KV
+  retrieval. The numerical cliff remained valid; its mechanism label did not.
+- **Repair design:** Added `induction_sweep.py` using fixed-`L=16`, non-periodic
+  OOV bigrams among otherwise unique white motifs. Base `[A,B]…[A]→[B]` cases
+  are paired with query swaps (`[C]` requests `[D]`) and successor swaps (`B`
+  is replaced by `Q`). A nearest-content oracle is exact in every cell.
+- **First implementation gap caught by its own baseline:** Query-swap secondary
+  bigrams initially occupied mostly fixed positions, allowing a fixed lag-3
+  rule to achieve zero aggregate median error. The arm was redesigned to hold
+  the unused primary bigram at patch 8 and independently sweep the queried
+  secondary bigram. In v2, best fixed-position/fixed-lag rules score
+  `1.85–1.89` across all three arms.
+- **Main v2 result:** Timestral base/query/successor arms reach
+  `0.0557/0.0485/0.0598` at lag 15 but `0.9916/0.9976/0.9964` at lag 2;
+  `ci-proto` stays near 1 throughout. Content tracking is real in favorable
+  layouts but position-general **one-shot** induction is falsified.
+- **Second confound and orthogonal repair:** At fixed `L`, bigram position and
+  query lag are coupled. `position_lag_sweep.py` therefore (1) anchors the
+  bigram at patch 0 while varying lag and (2) fixes lag 7 while moving its
+  position. Early-anchor errors remain `0.026–0.152` across lags 5–15, while
+  fixed-lag errors rise `0.048 → 0.147 → 0.359 → 0.386 → 0.490` at positions
+  `0,2,4,6,8`. This rejects a long-distance advantage and exposes an
+  early-context gate. Absolute position and preceding-context count remain
+  coupled, so no stronger circuit-level cause is claimed.
+- **Historical wording, superseded by Section 14:**
+  “early-context-gated, content-sensitive successor copying” was appropriate for
+  the sparse one-shot battery only. The original periodic cliff and the scoped
+  K=1 coverage-dependent fallback remain valid; the general early-gate reading
+  does not.
+
+
+## 13. Exp 08 Real-Clock Falsification and Patient-Disjoint Gate Validation
+
+- **First implementation gap:** The initial `raw_native` arm used 512 samples of
+  context and a 32-sample horizon (about two beats and 0.09 seconds), whereas
+  global grids covered 16 beats and one beat. That made raw/global error
+  comparisons physically meaningless. The raw arm now uses native 360 Hz with
+  `4928/308` samples, approximately 16/1 dataset-median RR intervals. A unit
+  test locks the cycle-duration construction.
+- **Checked-in design:** `real_clock_sweep.py` evaluates the same 20 windows
+  across raw and global `s=28,30,32,34,36` clocks. Global resampling uses one
+  affine time axis per window and only RR annotations before the window. It
+  archives persistence, recursive seasonal-naive, bare, prefix, dither, all
+  per-window errors, and per-record median/max errors. Gate threshold and
+  epsilon are selected by leave-one-record-out CV on the other four patients at
+  `global_s32`, using the mean of per-record validation medians.
+- **Negative real-clock result:** Native-clock adjacent cosine is `0.2746`;
+  Timestral/TimesFM3 bare NMSE is `0.6755/0.8079`, versus persistence `0.9853`
+  and seasonal-naive `1.6736`. Prefix gives `0.6965/0.7933`, not a consistent
+  recovery. Global median cosine spans `0.077–0.285`; `global_s32` has cosine
+  `0.285` and is the lowest-error grid for both models (`0.4343/0.5186`), not a
+  spike. Seasonal-naive there is `1.2586`. All 10 held-out folds select `bare`.
+- **Heterogeneity retained:** Raw record-121 medians are `0.2412/0.2433`, while
+  record 100 reaches `0.9821/0.8919`; global-s32 record-121 medians are
+  `0.3326/0.5186`. The JSON exposes every window and worst case, and
+  `real_clock_validation.png` shows per-patient held-out results rather than
+  hiding them in the pooled median.
+- **Narrative consequence:** The annotation-based per-beat warp remains a valid
+  preprocessing stress test with strong recovery, but the claim of an observed
+  industrial sampling failure is withdrawn. PTB-XL and Traffic are optional
+  independent-device/generalization and zero-regression extensions; neither
+  should be used to fish for a positive real-clock result after this negative
+  control. No additional dataset was downloaded for P0.2.
+
+
+## 14. Exp 03 Supported-Transition Control — Sparse Gate Is Not a General Ceiling
+
+- **Motivation:** The sparse battery supplies only one `A→B` example. A TSFM is
+  not instructed to perform language-model induction, so near-zero output under
+  sparse evidence is not by itself an incorrect forecasting behavior. A
+  `DABCDA→B` control would not fix identification: it is also an exact period-4
+  cycle. The clean repair repeats `A→B` locally without adding one global cycle.
+- **First support design rejected before results were used:** Pairing every
+  primary with one deterministic secondary put the second bigram at patch 12 in
+  most cells, allowing fixed patch-13 copying to solve the aggregate median. The
+  run was stopped. The final grid independently pairs primary positions
+  `{0,8,13}` with six legal secondary positions each (18 layouts, 32 seeds).
+- **Final construction and acceptance:** Sparse and supported arms use identical
+  random tokens. Supported contexts contain two `A→B` examples and end in `A`;
+  the matched successor arm replaces both `B` values with the same OOV `Q`.
+  Nearest-content retrieval is exact. Best fixed-position/lag median NMSE is
+  `1.7471 / 1.5508 / 1.5000` for sparse/supported/successor arms. The script
+  fails before model loading if a fixed rule scores below `0.5`.
+- **Timestral result:** At primary positions `0 / 8 / 13`, sparse medians are
+  `0.0490 / 0.5121 / 0.9951`; supported medians fall to
+  **`0.0147 / 0.0224 / 0.0250`**. Dual successor swaps give
+  `0.0158 / 0.0213 / 0.0251`. Every individual supported layout is below `0.05`
+  (range `0.0109–0.0413`; successor range `0.0102–0.0449`), so the result is not
+  driven by one favorable secondary position or a fixed answer `B`.
+- **`ci-proto`:** Supported primary medians remain `0.9694 / 0.9776 / 0.9782`;
+  successor medians are `0.9731 / 0.9797 / 0.9766`. Repeating the local rule
+  does not rescue arbitrary successor retrieval.
+- **Corrected narrative:** The early-context advantage belongs to sparse
+  one-shot evidence. The current functional claim is **repetition-supported
+  successor copying**, not a general early-context architectural ceiling. The
+  supported battery repeats the successor but not the query intervention;
+  query sensitivity comes from the sparse matched-pair arm, and no unique
+  internal attention circuit is identified.
+- **Artifacts:** `outputs/induction_support_sweep.json` and
+  `figs/induction_support.png`; generation and layout controls are tested in
+  `tests/test_motifs.py`.
+
+
+## 15. Exp 08 P0.3 — Prefix Count vs RoPE Position
+
+- **Gap and discriminating control:** Proportional prefixes changed effective
+  anchor count, token count, prefix/query RoPE geometry, and input statistics
+  together. `position_placebo` now holds total length and the nearest anti-phase
+  anchor position fixed: earlier prefix slots contain ordinary first-patch
+  fillers, leaving only one effective anchor. Unit tests lock this layout.
+- **TimesFM 3.0 result (`L=128`, unchanged Part D inputs):** Single/proportional/
+  placebo NMSE is `0.0465 / 0.0112 / 0.0240` on `repK1` and
+  `0.2085 / 0.0202 / 0.4416` on `b=15`. The placebo partly helps `repK1` but
+  worsens `b=15`; position and total token count alone do not reproduce the
+  proportional-anchor recovery.
+- **Paired controlled toys:** `CausalRoPEAttention` has an optional RoPE switch
+  with unchanged default behavior and identical `436,896` parameters. Paired
+  RoPE/NoPE models use Exp 07's `notch7` samples and initialization, three seeds,
+  `3000` steps, and evaluate unseen `repK1` plus carved `b=7` at `L=16..128`.
+  Each model/seed is checkpointed under `outputs/nope_cells/`.
+- **NoPE result at `L=128`:** Median single/proportional/placebo NMSE is
+  `0.7485 / 0.4447 / 1.3878` on `repK1` and `1.2035 / 1.0123 / 1.5729` on
+  carved `b=7`. RoPE gives `0.9913 / 0.9299 / 1.1307` and
+  `1.2200 / 1.1952 / 1.2446`, respectively. All 12 seed/probe paired comparisons
+  favor multiple effective anchors, and all 12 placebos are worse than one
+  anchor. Archived assertions verify both directions.
+- **Scoped interpretation:** The directional count contribution survives without
+  RoPE and is not reproduced by positioning alone. However, toy absolute errors
+  remain high, and the RoPE toy does not reproduce flagship-level prefix rescue.
+  The evidence supports an **effective-anchor-count contribution**, not literal
+  Softmax `m/(L+m)` attention weights, a unique internal mechanism, or a
+  sufficient universal cure. No further toy arm is added to chase a cleaner
+  positive result.
+- **Artifacts:** `outputs/sweep.json`, `outputs/nope_prefix_sweep.json`, and the
+  updated `figs/prefix_vs_dither.png`; default Exp 08 `make` regenerates all.

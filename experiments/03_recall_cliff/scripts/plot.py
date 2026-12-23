@@ -97,6 +97,131 @@ def motif_figure(sweep: dict, path: Path) -> None:
     plotting.save_figure(fig, path)
 
 
+def induction_figure(sweep: dict, path: Path) -> None:
+    design = sweep["design"]
+    labels = {
+        "induction": "Induction",
+        "query_swap": "Query swap",
+        "successor_swap": "Successor swap",
+    }
+    fig, axes = plt.subplots(1, 3, figsize=(plotting.TEXT_WIDTH, 2.3), sharey=True)
+    for ax, arm in zip(axes, labels, strict=True):
+        result = sweep["arms"][arm]
+        ordered = sorted(
+            design["arm_positions"][arm], key=lambda p: design["length"] - 1 - p
+        )
+        lags = [design["length"] - 1 - p for p in ordered]
+        for name in design["models"]:
+            cells = [result["positions"][f"P{p}"][name] for p in ordered]
+            median = [entry["nmse_median"] for entry in cells]
+            q25 = [entry["nmse_q25"] for entry in cells]
+            q75 = [entry["nmse_q75"] for entry in cells]
+            color = plotting.MODEL_COLORS[name]
+            ax.plot(
+                lags,
+                median,
+                color=color,
+                linestyle=plotting.MODEL_LINESTYLES[name],
+                label=plotting.MODEL_LABELS[name],
+            )
+            ax.fill_between(lags, q25, q75, color=color, alpha=0.15, linewidth=0)
+        fixed = result["fixed_lag"]
+        ax.axhline(fixed["nmse_median"], label="best fixed lag", **REFERENCE_STYLE)
+        ax.set_yscale("log")
+        ax.set_xticks(lags)
+        ax.set_title(labels[arm], fontsize=8)
+        ax.set_xlabel("query lag (patches)")
+    axes[0].set_ylabel("NMSE (median, IQR)")
+    axes[0].legend(fontsize=6)
+    fig.tight_layout()
+    plotting.save_figure(fig, path)
+
+
+def support_figure(sweep: dict, path: Path) -> None:
+    design = sweep["design"]
+    fig, axes = plt.subplots(
+        1, len(design["models"]), figsize=(plotting.TEXT_WIDTH, 2.4), sharey=True
+    )
+    axes = (axes,) if len(design["models"]) == 1 else axes
+    ordered = sorted(design["primary"], key=lambda p: design["length"] - 1 - p)
+    lags = [design["length"] - 1 - p for p in ordered]
+    for ax, name in zip(axes, design["models"], strict=True):
+        for arm, label, color, linestyle in (
+            ("induction", "sparse A→B", plotting.MUTED, ":"),
+            ("supported", "supported A→B", plotting.MODEL_COLORS[name], "-"),
+            (
+                "supported_successor_swap",
+                "supported A→Q",
+                plotting.MODEL_COLORS[name],
+                "--",
+            ),
+        ):
+            cells = [sweep["arms"][arm]["by_primary"][str(p)][name] for p in ordered]
+            ax.plot(
+                lags,
+                [entry["nmse_median"] for entry in cells],
+                color=color,
+                linestyle=linestyle,
+                label=label,
+            )
+            if arm == "supported":
+                ax.fill_between(
+                    lags,
+                    [entry["nmse_q25"] for entry in cells],
+                    [entry["nmse_q75"] for entry in cells],
+                    color=color,
+                    alpha=0.15,
+                    linewidth=0,
+                )
+        fixed = sweep["arms"]["supported"]["fixed_lag"]
+        ax.axhline(fixed["nmse_median"], label="best fixed lag", **REFERENCE_STYLE)
+        ax.set_yscale("log")
+        ax.set_xticks(lags)
+        ax.set_title(plotting.MODEL_LABELS[name], fontsize=8)
+        ax.set_xlabel("primary query lag (patches)")
+    axes[0].set_ylabel("NMSE (median, IQR)")
+    axes[0].legend(fontsize=6)
+    fig.tight_layout()
+    plotting.save_figure(fig, path)
+
+
+def position_lag_figure(sweep: dict, path: Path) -> None:
+    fig, axes = plt.subplots(1, 2, figsize=(plotting.TEXT_WIDTH, 2.3), sharey=True)
+    for ax, arm in zip(axes, ("early_anchor", "fixed_lag7"), strict=True):
+        cells = sweep["design"]["grids"][arm]
+        x_values = [
+            length - 1 - p if arm == "early_anchor" else p for p, length in cells
+        ]
+        for name in sweep["design"]["models"]:
+            entries = [
+                sweep["arms"][arm][f"A{p}_L{length}"][name] for p, length in cells
+            ]
+            median = [entry["nmse_median"] for entry in entries]
+            q25 = [entry["nmse_q25"] for entry in entries]
+            q75 = [entry["nmse_q75"] for entry in entries]
+            color = plotting.MODEL_COLORS[name]
+            ax.plot(
+                x_values,
+                median,
+                color=color,
+                linestyle=plotting.MODEL_LINESTYLES[name],
+                label=plotting.MODEL_LABELS[name],
+            )
+            ax.fill_between(x_values, q25, q75, color=color, alpha=0.15, linewidth=0)
+        ax.set_yscale("log")
+        ax.set_xticks(x_values)
+        if arm == "early_anchor":
+            ax.set_title("Early anchor (bigram at patch 0)", fontsize=8)
+            ax.set_xlabel("query lag (patches)")
+        else:
+            ax.set_title("Fixed query lag = 7", fontsize=8)
+            ax.set_xlabel("bigram absolute position")
+    axes[0].set_ylabel("NMSE (median, IQR)")
+    axes[0].legend(fontsize=6)
+    fig.tight_layout()
+    plotting.save_figure(fig, path)
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
@@ -104,6 +229,21 @@ def main(argv=None) -> int:
     )
     parser.add_argument(
         "--motif-sweep", type=Path, default=HERE.parent / "outputs/motif_sweep.json"
+    )
+    parser.add_argument(
+        "--induction-sweep",
+        type=Path,
+        default=HERE.parent / "outputs/induction_sweep.json",
+    )
+    parser.add_argument(
+        "--induction-support-sweep",
+        type=Path,
+        default=HERE.parent / "outputs/induction_support_sweep.json",
+    )
+    parser.add_argument(
+        "--position-lag-sweep",
+        type=Path,
+        default=HERE.parent / "outputs/position_lag_sweep.json",
     )
     parser.add_argument("--output-dir", type=Path, default=HERE.parent / "figs")
     args = parser.parse_args(argv)
@@ -115,6 +255,21 @@ def main(argv=None) -> int:
         motif_figure(
             json.loads(args.motif_sweep.read_text()),
             args.output_dir / "cliff_motif.png",
+        )
+    if args.induction_sweep.exists():
+        induction_figure(
+            json.loads(args.induction_sweep.read_text()),
+            args.output_dir / "induction.png",
+        )
+    if args.induction_support_sweep.exists():
+        support_figure(
+            json.loads(args.induction_support_sweep.read_text()),
+            args.output_dir / "induction_support.png",
+        )
+    if args.position_lag_sweep.exists():
+        position_lag_figure(
+            json.loads(args.position_lag_sweep.read_text()),
+            args.output_dir / "induction_position_lag.png",
         )
     return 0
 
