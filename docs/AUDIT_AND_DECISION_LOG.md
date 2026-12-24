@@ -409,3 +409,189 @@ walkthrough reference before final paper drafting.
   positive result.
 - **Artifacts:** `outputs/sweep.json`, `outputs/nope_prefix_sweep.json`, and the
   updated `figs/prefix_vs_dither.png`; default Exp 08 `make` regenerates all.
+
+
+## 16. Exp 10 TimesFM 3.0 Circuit Anatomy — Readout Engagement, Not Induction Reactivation
+
+- **Architecture and instrumentation:** TimesFM 3.0 was selected as the first
+  canonical causal-RoPE target (20 layers × 16 heads, head dimension 80), while
+  retaining its cumulative RevIN/detrending caveat. Manual attention and the
+  official SDPA path differ by only `2.3e-6` maximum absolute forecast error;
+  identity head patching differs by `1.5e-6`. Every hook, SDPA flag, functional
+  monkeypatch, and batch setting is restored in `finally`.
+- **Discovery design:** NLP repeated-random-token methodology was adapted to
+  exact `K=4`, `L=16` random waveform cycles. Base and all-successor `Q` swap
+  forecasts are both solved (discovery medians `0.0084/0.0091`). All 320 heads
+  receive full-sequence zero-output ablation on eight seeds; each cell is
+  checkpointed. Head selection is frozen before 16 held-out seeds.
+- **First identification gap and repair:** Ranking only by causal copy effect
+  mixed successor, duplicate, and previous-token heads. The final design keeps
+  two disjoint discovery sets—top-eight causal-copy and top-eight input
+  successor-attention heads—plus layer-matched random controls excluding both.
+  `L1H7` (successor) and `L18H0` (previous-token readout) were frozen on
+  discovery for single-head held-out tests. Attention is treated only as a
+  candidate score, not as a circuit explanation.
+- **Periodic held-out result:** Clean base/swap NMSE is `0.0099/0.0097`.
+  `L1H7` ablation gives `0.0579/0.0486`; `L18H0` gives `0.8603/0.8437`.
+  `L18H0` bidirectional patches reach `1.7399/1.7199`, close to directly
+  evaluating the opposite condition's forecast (`1.9248/1.9201`). `L1H7`
+  patches remain at `0.0105/0.0103`, so successor activity alone is not
+  sufficient to transfer the value.
+- **Content-addressing boundary:** The non-periodic two-support `A→B/A→Q`
+  battery remains unsolved (`0.6017/0.6657`). Consequently the experiment does
+  not identify position-general content-addressed induction in TimesFM 3.0.
+  Periodic successor copying and readout localization are the strongest allowed
+  claims. The non-periodic attention diagnostic was initially archived as an
+  eight-head sum rather than a mean; explicit scalar calculations and a
+  `[0,1]` mass assertion now fix that table without affecting any NMSE or
+  intervention result.
+- **Prefix rescue and single-head mediation:** Bare/anti-phase/zero `repK1`
+  NMSE is `1.0423/0.0120/0.6117`. Under anti-phase, `L18H0` ablation gives
+  `0.7345`; prefix→bare patching partially rescues to `0.6616`, and
+  bare→prefix patching removes rescue (`1.0135`). `L1H7` gives
+  `0.0517` under ablation but its two patches give `1.0612/0.0125`, showing no
+  corresponding transfer. The eight-head successor set gives `0.0918`, versus
+  `0.1485` for controls, so selective successor-set necessity is not supported.
+  Multi-head patches can be strongly out of distribution and are not used as
+  sufficient-circuit evidence.
+- **Historical routing diagnostic, superseded by Section 17:** Bare→anti-phase
+  changes `L18H0` forecast-query previous-token attention from `0.335` to
+  `0.652` and entropy from `2.268` to `1.087`; zero remains `0.333/2.119`.
+  These forecast queries are not read by `H=32` stitching, so their attention
+  cannot support an output-causal mechanism claim. The rejection of the
+  stronger “prefix reactivates the successor-induction circuit” hypothesis is
+  retained, but the readout localization and attention values are replaced by
+  the position-specific follow-up below.
+- **Artifacts and checks:** `experiments/10_timesfm3_circuit/outputs/sweep.json`,
+  per-head `outputs/cells/`, and `figs/circuit_evidence.png`; offset, head
+  slicing, suffix alignment, and invalid-patch tests live in
+  `tests/test_timesfm3_circuit.py`.
+
+
+## 17. Exp 10 Position-Specific Follow-Up — The Forecast Queries Were Not the Readout
+
+- **Identification gap:** The original suffix intervention mixed the last input
+  token with two forecast queries, and the routing diagnostic measured attention
+  at a forecast query. Source inspection of `timesfm3.torch.model` shows that
+  `H=32` stitching sets `forecast_indices = num_context_patches - 1`: it reads
+  logits at the last context token. Forecast-query attention can therefore look
+  structured without having any output causal effect.
+- **Repair:** Head interventions now distinguish `all`, mixed `suffix`,
+  `last_input`, `forecast`, and individual `input:k` positions. Residual tracing
+  captures every layer output and patches only the last context token. Alignment
+  and position-ablation tests cover prefix-shifted lengths and invalid indices.
+  All 16 held-out cycle and `repK1` seeds are unchanged.
+- **Readout result:** Forecast-query ablation/patching is an identity up to
+  floating-point error. Last-context `L18H0` patching exactly reproduces the old
+  suffix effects (`1.7399/1.7199` on base/swap and `0.6616/1.0135` for
+  prefix→bare/bare→prefix). Last-context ablation gives `0.9323/0.9150` on
+  base/swap and `1.1904` under anti-phase. At this output-causal query,
+  previous-token attention changes `0.1312 → 0.4084` and entropy
+  `2.6168 → 1.3909` from bare to anti-phase. These replace Section 16's
+  forecast-query values.
+- **Upstream successor result:** Full `L1H7` ablation gives `0.0579/0.0486`, but
+  all 16 single-input-site ablations remain within `0.0094–0.0122` and all
+  single-site patches within `0.0097–0.0105`. Its contribution is distributed
+  across positions; the experiment does not identify a classical localized
+  previous-token → induction-head pathway.
+- **Residual result:** Prefix→bare / bare→prefix last-context full-residual
+  patching gives `0.1498/0.8730` at layer 3, `0.0638/1.5109` at layer 10, and
+  exactly clean `0.0120/1.0423` at layer 19. Prefix information is increasingly
+  transferable at the causal readout position. Intermediate reverse patches can
+  exceed both clean errors, so full-vector out-of-distribution effects are not
+  interpreted as sufficient-circuit evidence.
+- **Conceptual boundary for `K=1`:** If every value vector is identical, any
+  normalized attention weighting returns that same value. Loss of QK
+  discrimination alone cannot explain copy failure. The narrower interpretation
+  is collapse to a coverage-dependent one-patch predictor without a universal
+  identity-copy decoding fallback. Prefix breaks that degeneracy, but the
+  current evidence supports last-context continuation/readout engagement, not
+  reactivation of content-addressed retrieval.
+- **Artifacts:** `outputs/path_sweep.json`, checkpointed `outputs/path_cells/`,
+  and `figs/path_evidence.png`; default Exp 10 `make` rebuilds both the original
+  screen and the position/residual follow-up.
+
+
+## 18. Exp 10 Per-Position Readout — A Charge-Like Output Transient
+
+- **Simpler screening hypothesis:** Instead of starting with distributed
+  activation patching, decode the next random patch `A` at every input token.
+  Bare `A...A` should remain at one error if it is exactly at the `L=1` fixed
+  point; a prefix may produce gradual recovery as more `A` patches arrive.
+- **Implementation gap and repair:** `TimesFM3Torch.decode` calls
+  `self.forward` directly, so a normal module forward hook captures nothing.
+  The screening temporarily wraps `core.forward` and restores it in `finally`.
+  It reads the official median output head's first 32 points at every context
+  token and checks the last position against the official forecast.
+- **Causality control:** Every full-sequence position readout was compared with
+  an independently truncated official forecast at the same length. Maximum
+  absolute differences are `2.9e-6`, `6.9e-6`, and `2.8e-5` for bare,
+  anti-phase, and zero, respectively. The curves are not an artifact of
+  full-context preprocessing leaking into early positions.
+- **Bare fixed point:** Median NMSE is `1.0423` at all 16 positions; the maximum
+  within-seed range across positions is `1.1e-6`. This directly demonstrates
+  that adding identical patches does not change the functional forecast.
+- **Anti-phase transient:** At `A1/A2/A3/A4`, median NMSE is
+  `1.0605/0.9674/0.2401/0.0324`; it then stabilizes around `0.012`. All 16
+  seeds first cross `<0.05` at `A3–A5` (1/12/3 seeds, respectively). This is a
+  gradual output-level equilibration rather than a last-token-only jump.
+- **Zero-prefix discriminating control:** Zero reaches
+  `0.0470/0.0152/0.0147` at `A2/A3/A4` but subsequently deteriorates to
+  `0.6117` at `A16`; 4/16 seeds never cross `<0.05`. A generic one-time
+  symmetry break is therefore insufficient to explain persistent anti-phase
+  recovery. The next mechanism question must explain both accumulation and
+  anti-phase persistence versus zero-prefix decay.
+- **Claim boundary:** These curves support a **charge-like output transient**
+  and an exact bare functional fixed point. They do not yet identify an
+  internal charge variable, counting code, QK/V geometry, or literal SSM-like
+  recurrence.
+- **Artifacts:** `outputs/position_readout.json`, cached full/truncated cells,
+  and `figs/position_readout.png`; default Exp 10 `make` rebuilds the screening.
+
+
+## 19. Exp 10 Geometry Atlas — A Shared-Trajectory Candidate, Not an Identified Code
+
+- **Descriptive question:** The output transient does not reveal what changes
+  internally. The atlas therefore traces residual streams and pre-RoPE Q/K/V,
+  plus post-RoPE Q/K after QK RMSNorm, for 16 independently sampled white-noise
+  `A` patches under bare, anti-phase, zero, and independent random prefixes.
+  It measures RMS, position deviation, cross-`A` shared state/step fractions,
+  step size/coherence, and participation-ratio effective rank. Shared metrics
+  use the independent-direction baseline `1/16 = 0.0625`.
+- **Alignment gap and repair:** The first position plot exposed 17 positions in
+  prefixed arms despite the JSON design saying that prefixes had been removed.
+  The collector originally sliced `0:n_context`, retaining the prefix. It now
+  slices `n_prefix:n_context` for every representation before computing raw or
+  difference metrics, checks that every arm has exactly the 16 bare `A`
+  positions, and was rerun end to end. No earlier position-readout or causal
+  patch result depends on this atlas.
+- **Bare geometry:** Maximum position deviation across layers is `2.38e-12`
+  for residual, `1.59e-13` for Q, `3.82e-14` for K, and `4.91e-13` for V.
+  Thus the bare pre-RoPE representations are position-invariant up to numerical
+  precision. Post-RoPE Q/K vary strongly (maxima `0.6251/0.3933`), but this
+  variation primarily encodes the known position rotation and is not promoted
+  to a content-geometry result.
+- **Prefix trajectories are not unique to anti-phase:** Maximum layer-mean
+  residual shared-step fractions are `0.5060`, `0.6551`, and `0.6326` for
+  anti-phase, zero, and random, respectively. All three prefixes therefore
+  induce updates with a substantial component shared across different `A`.
+  Their final NMSE values are nevertheless distinct: `0.0120`, `0.6117`, and
+  `0.0681`, versus bare `1.0423`. A shared trajectory by itself cannot explain
+  persistent rescue.
+- **Candidate anti-phase geometry:** At layer 18, anti-phase residual effective
+  rank rises from `2.53` at `A1` to `10.55` at `A5`, then remains approximately
+  `10.5–10.7`; zero and random end at `1.09/1.12`. Anti-phase thus combines a
+  shared update with retained `A`-specific degrees of freedom in this layer,
+  consistent with—but not proving—a common continuation trajectory carrying
+  value information. Layer-10/18 RMS reaches a steady scale rather than growing
+  monotonically, so literal norm charging is not supported.
+- **Discriminating controls:** Random also largely rescues despite low layer-18
+  rank, and bare layer-19 effective rank is high (`10.08`) despite complete
+  copy failure. Zero has the largest peak shared-step fraction but its output
+  rescue decays. Rank, shared updates, and norm are consequently insufficient
+  individually or as a post-hoc rescue rule. The atlas generates a candidate
+  subspace/trajectory for future causal intervention; it does not identify a
+  charge variable, counting code, copy manifold, or SSM-like recurrence.
+- **Artifacts:** `outputs/geometry_sweep.json`, `figs/geometry_depth.png`, and
+  `figs/geometry_position.png`; default Exp 10 `make` rebuilds the atlas and
+  both 300-dpi figures.

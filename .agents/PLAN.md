@@ -2,11 +2,18 @@
 
 ## Status
 
-Experiments 00–09 are implemented and their archived numerical results have been
+Experiments 00–10 are implemented and their archived numerical results have been
 checked. All P0 identification/external-validity controls are now closed, with
 prefix dilution scoped to an effective-anchor-count contribution rather than a
-uniquely identified Softmax law. Remaining work is reproducibility, historical
-wording, and the final paper/blog freeze.
+uniquely identified Softmax law. Exp 10 identifies a shared TimesFM 3.0
+last-context previous-token readout but rejects the stronger claim that prefix rescue
+reactivates content-addressed induction. The per-position screening supports a
+charge-like anti-phase output transient. The descriptive geometry atlas now
+identifies a candidate anti-phase trajectory that combines shared updates with
+retained `A`-specific dimensions, but zero/random controls rule out any
+one-metric mechanism claim. Remaining mechanism work is causal intervention on
+that candidate geometry, plus reproducibility, historical wording, and the final
+paper/blog freeze.
 
 Core thesis lives in [`docs/README.md`](../docs/README.md): **Surface
 Approximators, Not Dynamical Reasoners**. The main comparison is
@@ -70,6 +77,25 @@ All current experiments use `P=32` and, unless stated otherwise, `H=32`.
   carrier-dominant Circle Map; 35/36 cells beat the local constant-frequency
   baseline by **1.309–123×**. This rules out that baseline, not all harmonic
   extrapolation mechanisms.
+- **Exp 10** (`experiments/10_timesfm3_circuit/`): all-head causal screen plus
+  held-out position/residual patching on TimesFM 3.0. `L18H0` last-context
+  previous-token readout is necessary for periodic successor copying and
+  mediates anti-phase prefix rescue; forecast-query interventions are identity
+  operations for `H=32`. `L1H7` successor ablation has a weaker distributed
+  effect, with no single-input-site or single-head patch transfer. Last-context
+  residual patches increasingly transfer prefix information across depth, but
+  do not identify a sufficient circuit. Per-position readout confirms an exact
+  bare fixed point and a gradual anti-phase output transient (`A3–A5` onset),
+  whereas zero recovery decays by `A16`; full/truncated forecasts match within
+  `2.8e-5`. Claim a charge-like output trajectory, not an identified internal
+  charge variable. A residual/QKV atlas across the same 16 white-noise `A`
+  patches finds exact bare pre-RoPE position invariance and prefix-induced
+  trajectories. Anti-phase combines shared updates with sustained layer-18
+  cross-`A` rank (~10.5 after `A5`), unlike zero/random (~1.1 at `A16`), but
+  random also rescues and bare layer-19 rank remains high despite failure.
+  Claim a descriptive shared-trajectory candidate only; no charge, counting, or
+  copy code is identified. Non-periodic transfer remains unsolved, so claim
+  shared readout engagement, not reactivation of content-addressed induction.
 
 ## Remediation roadmap
 
@@ -235,6 +261,32 @@ raw bytes behind every final headline result.
   zero-trigger implication.
 - Keep the existing GitHub-compatible math syntax; do not reintroduce
   `\(...\)` or `\[...\]` delimiters.
+
+### P1.4 — Identify reference-dependent accumulation geometry — **DESCRIPTIVE ATLAS DONE; causal test pending**
+
+- Trace per-layer Q/K/V and residual geometry across token positions for bare,
+  anti-phase, zero, and random-reference controls on held-out random `A` patches.
+- Separate an immediate manifold jump from progressive accumulation, and test
+  whether any candidate direction/subspace is shared across different `A` values.
+- Require a causal intervention on the candidate geometry before calling it a
+  charge or counting code; QK/V plots alone remain diagnostics.
+- Explain both anti-phase persistence and zero-prefix decay rather than selecting
+  only the positive arm.
+
+**Outcome.** The atlas archives residual and pre/post-RoPE Q/K geometry over 16
+held-out white-noise `A` patches and all four arms. Bare residual and pre-RoPE
+Q/K/V are position-invariant to numerical precision. Every prefix creates shared
+updates (peak residual shared-step `0.506/0.655/0.633` for anti/zero/random),
+while final NMSE differs (`0.0120/0.6117/0.0681`). Anti-phase retains high
+layer-18 cross-`A` rank (`~10.5` after `A5`) alongside its shared trajectory;
+zero/random end near `1.1`. This is the current candidate geometry. However,
+random also largely rescues, bare layer-19 rank is high (`10.08`) despite
+failure, and RMS reaches a steady scale rather than charging monotonically. No
+single statistic explains persistence/decay, so the claim remains descriptive.
+A prefix-alignment bug exposed by the position plot was fixed at collection and
+the atlas rerun. Next, causally patch or project the candidate shared/value
+subspaces under all controls; do not label them charge/counting/copy codes before
+that test.
 
 ## Final verification and narrative freeze
 
