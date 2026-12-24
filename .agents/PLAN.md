@@ -293,7 +293,16 @@ NMSE from `1.0548` to `0.5182`; matched random directions do not reproduce the
 improvement. Actual random-prefix rescue is also batch-dependent (median
 `0.0681 -> 0.4964`). This is partial causal evidence for a shared remediation
 direction, not a complete charge/counting/copy circuit. Do not call random
-prefix a generally reliable fix or the offset a sufficient circuit.
+prefix a generally reliable fix or the offset a sufficient circuit. Anti-derived
+and random-derived mean offsets are nearly parallel (layers 2–18 mean cosine
+`0.9977`), but anti has higher common energy and RMS. Anti-derived L1 transfer
+reaches NMSE `0.2131`; rescaling the random direction to anti RMS reaches
+`0.2325`, while a Gaussian control at that RMS gives `1.3167`. A uniform random
+L5 scan plateaus (`0.5182/0.5076` at `1/2x`, then `0.9219` at `4x`). This
+supports a shared approximately rank-1 exit/remediation direction with a
+position-dependent magnitude profile. It does not uniquely identify a cold
+attractor, mismatch detector, or global `c_cold` vector; under that hypothesis
+the measured `prefix - bare` direction corresponds to exit, roughly `-c_cold`.
 
 ## Final verification and narrative freeze
 

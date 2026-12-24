@@ -648,3 +648,52 @@ walkthrough reference before final paper drafting.
   `figs/position_readout_controls.png`, `outputs/remediation_offset.json`,
   `figs/remediation_offset.png`, and per-cell checkpoints under
   `outputs/offset_cells/`. Default Exp 10 `make` rebuilds both follow-ups.
+
+
+## 21. Exp 10 Anti-Derived Offset — A Shared Exit Direction with a Magnitude Profile
+
+- **Hypothesis:** Bare uncertainty may push representations toward a common cold
+  state `c_cold`; a mismatched prefix activates an opposing exit pressure. Under
+  this hypothesis, `prefix - bare` estimates the **exit** direction, roughly
+  `-c_cold`, rather than the dumping direction itself. Random and anti prefixes
+  should then estimate nearly the same direction but with different magnitudes
+  and positional profiles.
+- **Design:** Anti-derived offsets repeat the random-offset procedure exactly:
+  16 training and 16 disjoint held-out white-noise `A` patches, prefix-aligned
+  residuals, one layer intervened at a time across all 16 bare context positions.
+  The random-derived L5 offset is scanned at `0.5/1/2/4x`. A decisive magnitude
+  control rescales the random-derived common direction per layer/position to the
+  anti-derived offset RMS; Gaussian directions at the same RMS remain controls.
+- **Nearly identical directions:** Random/anti mean-offset cosine has mean
+  `0.9881`, median `0.9977`, and mean `0.9977` over layers 2–18. Anti is more
+  concentrated: middle-layer common-energy fraction averages `0.9811` versus
+  random `0.8940`; held-out alignment averages `0.9933` versus `0.9876`.
+  Middle-layer median offset RMS is `19.00` for anti versus `12.02` for random.
+  This supports an approximately rank-1 shared component within each
+  layer/position cell, not a single global vector across the whole network.
+- **Uniform L5 amplification is not enough:** Random-derived L5 median NMSE is
+  `1.0349/0.5182/0.5076/0.9219` at `0.5/1/2/4x`, versus bare `1.0548`.
+  Doubling gives almost no improvement over `1x`, and `4x` overshoots. The anti
+  RMS ratio also varies by position (at L5, median layer ratio `1.713`, ranging
+  from `1.124` at `A1` to `2.173` at `A16`), so a single scalar cannot reproduce
+  its profile.
+- **Anti-derived transfer is stronger:** Actual held-out anti-prefix median NMSE
+  is `0.00975`. The best anti-derived common offset is L1 at `0.2131`
+  (IQR `0.1813–0.2521`), compared with random-derived L5 at `0.5182`. This is
+  substantially better but still far from actual anti-phase copying.
+- **Magnitude explains most of the difference:** Random direction rescaled to
+  anti RMS reaches `0.2325` at L1, close to anti-derived `0.2131`; its Gaussian
+  control at the same RMS is `1.3167`. The rescaled random direction also tracks
+  the anti-derived layer profile through the middle layers. Thus the causal
+  evidence supports a shared remediation/exit direction plus its magnitude and
+  position profile, not a special random-versus-anti semantic direction.
+- **Claim boundary:** These interventions do not observe a literal cold
+  attractor, mismatch detector, exit-pressure computation, or sufficient copy
+  circuit. They are consistent with the proposed `c_cold` interpretation but do
+  not uniquely identify it. Actual random-prefix rescue remains batch-dependent
+  (held-out median `0.4964`, IQR `0.0304–1.3655`), whereas deterministic anti is
+  stable on this batch. Trace/official maximum absolute error is `2.98e-6` for
+  anti and at most `6.02e-6` across all three baselines.
+- **Artifacts:** The extended `outputs/remediation_offset.json`, per-cell
+  `outputs/offset_cells/`, and six-panel `figs/remediation_offset.png`; default
+  Exp 10 `make` rebuilds them.

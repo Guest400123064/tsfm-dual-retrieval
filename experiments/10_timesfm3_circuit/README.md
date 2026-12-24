@@ -1,6 +1,6 @@
 ## TLDR
 
-Per-position forecasting shows an exact bare `K=1` fixed point and a gradual anti-phase recovery; freezing running statistics removes most zero-prefix decay. A common random-minus-bare residual direction transfers across batches but only partially reduces error, while random-prefix rescue itself is batch-dependent. Causal tracing localizes the final readout to `L18H0` at the last context token, not reactivation of content-addressed induction.
+Per-position forecasting shows an exact bare `K=1` fixed point and a gradual anti-phase recovery; freezing running statistics removes most zero-prefix decay. Random- and anti-minus-bare offsets are nearly parallel and give similar partial rescue when matched to anti RMS, supporting a shared exit direction without identifying a complete circuit. Causal tracing localizes the final readout to `L18H0` at the last context token, not reactivation of content-addressed induction.
 
 ## What it does
 
@@ -14,7 +14,7 @@ The score definitions follow [Olsson et al.'s induction-head analysis](https://t
 - `K=1` successor attention is not used for discovery: every historical successor is identical there. Attention entropy and previous/first-token mass are diagnostics only.
 - A final-head screening reads the next-`A` forecast at every context token under six arms: bare, bare plus zero's post-RevIN gain, zero, zero with statistics frozen after the first real `A`, random, and anti-phase. Positions are aligned by observed `A` count and checked against independently truncated official forecasts.
 - A geometry atlas repeats 16 held-out white-noise `A` patches under bare, anti-phase, zero, and independent random prefixes. It traces residual, pre-RoPE Q/K/V, and post-RoPE Q/K at every layer and aligned `A` position. Metrics cover RMS, position variation, cross-`A` shared states/steps, step size/coherence, and effective rank. Layer-time heatmaps retain the full 20-layer × 16-position grid instead of averaging over time.
-- A common-offset intervention estimates mean random-minus-bare residuals on one batch, checks direction agreement, and adds each layer's offset separately to unseen bare inputs. Fixed Gaussian directions with matched RMS provide controls.
+- Common-offset interventions estimate mean random/anti-minus-bare residuals on one batch and add each layer's offset separately to unseen bare inputs. They scan random L5 strength, compare random/anti directions, and rescale the random direction to anti RMS; fixed Gaussian directions with matched RMS provide controls.
 
 “Same circuit” requires held-out retrieval effects, selective disruption of prefix rescue, and bidirectional transfer exceeding controls. Otherwise the result is narrowed to behavioral routing recovery or another mechanism.
 
@@ -33,8 +33,9 @@ The score definitions follow [Olsson et al.'s induction-head analysis](https://t
 - Geometry final NMSE is `1.0423/0.0120/0.6117/0.0681` for bare/anti-phase/zero/random on the training batch. Bare residual and pre-RoPE Q/K/V have maximum position deviation `≤2.4e-12`; post-RoPE Q/K variation primarily reflects position rotation, not a content trajectory.
 - Every prefix creates residual trajectories: maximum layer-mean shared-step fractions are `0.506/0.655/0.633` for anti-phase/zero/random (independent-direction baseline `1/16 = 0.0625`). Shared trajectory alone therefore does not explain rescue.
 - At layer 18, anti-phase residual effective rank rises `2.53 → 10.55` by `A5` and stays near `10.5`, versus `1.09/1.12` at `A16` for zero/random. This is a candidate common update retaining `A`-specific degrees of freedom. However, random also rescues, and bare layer-19 rank is high (`10.08`) despite failure. RMS stabilizes rather than charging monotonically. None of these descriptive statistics identifies a charge, counter, or copy manifold.
-- Random-minus-bare residual directions agree across batches (mean held-out cosine `0.9455`, median `0.9862`). The best common-offset intervention, at layer 5, reduces held-out bare median NMSE `1.0548 → 0.5182`; its matched random direction gives `3.9338`. This is partial causal transfer, not a sufficient copy circuit.
-- Actual random-prefix rescue is batch-dependent: median NMSE is `0.0681` on seeds `91000..91015` but `0.4964` (IQR `0.0304–1.3655`) on `92000..92015`. Official unhooked forecasts match the traced held-out baselines within `6.1e-6`.
+- Random/anti mean offsets are nearly parallel (layers 2–18 mean cosine `0.9977`). Anti has higher middle-layer common energy (`0.9811` versus `0.8940`) and RMS (`19.00` versus `12.02`), supporting a shared approximately rank-1 exit component within each layer/position cell.
+- Random-derived L5 median NMSE is `1.0349/0.5182/0.5076/0.9219` at `0.5/1/2/4×`, versus bare `1.0548`. Anti-derived L1 reaches `0.2131`; random direction rescaled to anti RMS reaches `0.2325`, while its Gaussian control gives `1.3167`. Actual anti remains much better at `0.00975`, so no offset is a sufficient copy circuit.
+- Actual random-prefix rescue is batch-dependent: median NMSE is `0.0681` on seeds `91000..91015` but `0.4964` (IQR `0.0304–1.3655`) on `92000..92015`. Official unhooked forecasts match all traced held-out baselines within `6.1e-6`.
 
 ## How to run
 
