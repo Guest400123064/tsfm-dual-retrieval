@@ -697,3 +697,205 @@ walkthrough reference before final paper drafting.
 - **Artifacts:** The extended `outputs/remediation_offset.json`, per-cell
   `outputs/offset_cells/`, and six-panel `figs/remediation_offset.png`; default
   Exp 10 `make` rebuilds them.
+
+
+## 22. Exp 10 Rectifier Attribution — A Sparse Partial FFN Component
+
+- **Question:** Can the common L1 exit projection be localized to one submodule
+  and then to a small set of neurons, without an ablation search? TimesFM 3.0
+  each layer is `sequence attention -> variate attention -> FFN`, and each output
+  passes a separate RMSNorm before residual addition. The actual decomposition
+  therefore has six post-norm module terms plus the input skip, not four terms.
+- **Exact accounting:** On 16 training and 16 disjoint held-out white-noise `A`,
+  residual reconstruction error `input + six post-norm outputs - L1 output` is
+  exactly `0` in float32 for all four traces. Summing module differences differs
+  from the actual anti-bare residual by at most `2.29e-5`. The unit exit readout
+  is defined per layer/position from training data.
+- **Module allocation:** L1 FFN carries `45.2%` of net exit projection, L0 FFN
+  `29.7%` (`74.95%` combined), L1 sequence attention `19.1%`, L0 sequence
+  attention `4.3%`, variate attentions `1.6%`, and the input skip essentially
+  zero. Anti-bare projections are positive for almost every held-out sample and
+  position across the dominant modules.
+- **RMSNorm-aware neuron attribution:** Per-neuron contributions are computed
+  after the condition-specific post-FFN RMSNorm scale, so their signed sum exactly
+  matches the FFN projection (`1.53e-5` maximum error). Full 1280-neuron output
+  reconstruction agrees with the captured FFN module output within `7.63e-6`.
+  Ranking uses training contributions only; coverage is measured on held-out `A`.
+- **Concentration is partial:** L1 FFN Gini on absolute held-out neuron
+  contributions is `0.921`. Top `10/50/100` neurons cover
+  `55.6/70.2/81.4%` of positive mass and `63.3/79.9/92.7%` of net projection.
+  L0 is less concentrated: `50/100/200` neurons are needed for
+  `51.4/67.1/86.2%` positive coverage, with Gini `0.840`. Thus roughly 100
+  neurons, not 20–50, are needed for 80% positive coverage.
+- **Causal validation:** Injecting the training mean normalized contribution of
+  selected L1 neurons into held-out bare gives median NMSE
+  `0.8955/0.6942/0.6935/0.6941/0.6989` for top `10/50/100/500/1280`, versus bare
+  `1.0548`. Same-count random-neuron controls remain at `1.0534–1.0604`, so the
+  effect is neuron-selective. Top 50 already reproduce essentially the complete
+  all-FFN effect.
+- **Important limitation:** Top-50 injection improves 8 of 16 held-out `A` below
+  `0.5` and worsens the other 8 above bare; IQR is `0.1939–1.3293`. Even all
+  FFN neurons give only `0.6989`, not the `0.2131` from the full L1 residual
+  offset or `0.00975` from actual anti. The sparse FFN component is therefore
+  causal and selective but partial, insufficient, and bimodal across `A`.
+- **Decision:** Record the top-50 L1 FFN set as a sparse partial rectifier
+  component. Stop searching for a single sufficient rectifier; the remaining
+  sequence-attention and cross-layer components are required to explain full and
+  sample-uniform rescue.
+- **Artifacts:** `outputs/rectifier_attribution.json`, checkpointed
+  `outputs/rectifier_cells/`, and `figs/rectifier_attribution.png`; default Exp
+  10 `make` rebuilds the attribution and intervention.
+
+
+## 23. Exp 10 Timestral Common Direction — Strong Convergence, Non-Specific Early Layers
+
+- **Question:** Does Timestral also have a common `prefix - bare` residual
+  direction? Its official inference averages a plus forward of `x` with a
+  mirrored forward of `-x`. Residual hooks must retain these two branches:
+  plus and negated mirror residuals are not symmetric (mean cosine about
+  `-0.94`), so averaging them first cancels the real effect and produces a false
+  near-zero common-energy result. The corrected analysis keeps each forward
+  branch separate and applies each branch its own offset during intervention.
+- **Common direction is strong in both branches:** On 16 training white-noise
+  `A` patches, random- and anti-prefix differences have training pairwise cosine
+  mean `0.88/0.87` and common-energy fraction mean `0.864/0.861` in the plus
+  branch; mirrored branch values are `0.868/0.862`. Held-out alignment to the
+  training offset averages `0.927/0.925` (plus) and `0.928/0.924` (mirror).
+  Random-derived and anti-derived mean offsets align at mean cosine `0.9907`
+  (plus) and `0.9911` (mirror), median about `0.9976`.
+- **Causal transfer is near-complete:** Official baselines are bare `0.9937`,
+  random prefix `0.00236`, and anti prefix `0.00249` median NMSE. Injecting the
+  branch-specific training mean offset at one block into held-out bare reaches
+  `0.00337/0.00356` for random/anti-derived offsets at L2, close to actual
+  prefix. L3 gives `0.00477/0.00503`; L4–L12 improve smoothly from about `0.01`
+  to `0.2–0.6`. Effects vanish from L14 onward; L23 is an exact identity because
+  changing context output after the final block cannot affect the forecast-query
+  representation.
+- **Direction specificity depends on depth:** Gaussian directions with matched
+  per-cell RMS fail from L3 onward (`0.971–0.997` NMSE, versus bare `0.994`),
+  while common offsets still strongly rescue. Early layers are different: L0
+  Gaussian controls reach `0.274/0.011`, L1 `0.034/0.021`, and L2
+  `0.263/0.038`. Best raw L2 rescue is therefore not direction-specific; L3 is
+  the first layer with both near-complete rescue and matched-direction controls
+  at baseline. Do not attribute early-layer rescue uniquely to the common
+  direction.
+- **Cross-model contrast:** Unlike TimesFM 3.0, Timestral random and anti
+  prefixes both succeed robustly (`0.00236/0.00249`). Timestral's common-energy
+  fraction is comparable to TimesFM's (about `0.86` overall versus `0.84` random
+  and `0.93` anti overall in TimesFM); the difference is causal completeness.
+  One fixed Timestral offset at the right block nearly restores prefix-level
+  performance rather than merely halving error. This supports a generic
+  symmetry-breaking exit vector, not a random-specific remedy.
+- **Validation:** Injecting an all-zero residual offset reproduces official
+  predicted outputs exactly (`0.0` maximum absolute error), verifying the paired
+  forward hooks and branch handling.
+- **Artifacts:** `outputs/timestral_common_direction.json`, checkpointed
+  `outputs/timestral_cells/`, and four-panel
+  `figs/timestral_common_direction.png`; default Exp 10 `make` rebuilds them.
+
+
+## 24. Exp 10 Timestral Circuit Attribution — Sparse Projection, Distributed Causality
+
+- **Target:** Attribute the causally active L3 common exit direction (the clean,
+  direction-specific offset from Section 23) to all modules in blocks 0–3.
+  Timestral blocks are residual sums of source-attention, optional variate
+  attention, and SwiGLU MLP outputs. Captured pre-activations and module outputs
+  reconstruct block residuals with maximum relative error `3.8e-7`; component
+  differences reconstruct the held-out exit residual with relative error
+  `4.21e-6`.
+- **Module projection:** L3 MLP carries `30.9%` of the held-out L3 exit
+  projection, L1 MLP `15.6%`, L2 MLP `15.3%`, L0 MLP `12.4%`, L1 time attention
+  `4.1%`, L2 time attention `3.1%`, L0 time attention `-2.7%`, L3 time
+  attention `9.5%`, and L3 variate attention `11.8%`. The four MLPs together
+  account for about `74%` of the projected direction, but by vector attribution
+  alone this does not establish behavioral necessity.
+- **Head distribution:** Across all 60 captured attention heads, the largest
+  training-ranked head (`L3 variate attention H7`) accounts for only `6.2%` of
+  net exit projection. Top 3/5/10 heads account for `13.4/16.4/22.4%`. No
+  sparse head circuit is present under the projection screen.
+- **L3 MLP neuron concentration:** Top `5/10/100` neurons cover
+  `67.6/71.0/83.7%` of held-out positive coverage; top 5 also account for
+  `97.5%` of L3 MLP's net projection and Gini is `0.854`. This is even more
+  concentrated than the TimesFM FFN screen, motivating a causal test.
+- **Causal sufficiency fails:** Injecting the training mean contribution of top
+  `5/10/50/100/500/2048` L3 MLP neurons into held-out bare gives median NMSE
+  `0.9850/0.9816/0.9815/0.9816/0.9811/0.9848`, versus bare `0.9937` and
+  matched random-neuron controls `0.9936–0.9937`. Even all L3 MLP neurons are
+  essentially inert despite their `30.9%` projection share.
+- **Causal necessity fails:** Removing those same per-sample neuron
+  contributions from the intact anti prefix gives
+  `0.00264/0.00275/0.00283/0.00276/0.00312` for top
+  `5/10/50/100/2048`, versus intact anti `0.00249`; random-neuron removals
+  stay at `0.00240–0.00255`. Top-5 and random removals are not selectively
+  different, and even removing all L3 MLP changes NMSE by only `26%`.
+- **Module ablation:** Removing each block/module contribution from intact anti
+  gives median NMSE: L0 attention `0.0337`, L1 attention `0.0442`, L0 MLP
+  `0.0113`, L1 MLP `0.0142`, L2 attention `0.00563`, L2 MLP `0.00652`, L3
+  time attention `0.00568`, L3 variate attention `0.00338`, L3 MLP `0.00313`,
+  versus intact anti `0.00249`. Early L0/L1 modules have the largest effects,
+  but no single module approaches bare failure (`0.994`). The causal dependence
+  is distributed and redundant rather than a localized circuit.
+- **Decision:** Stop the Timestral sparse-circuit search. Projection
+  concentration along the exit direction does not identify the behavioral
+  circuit; the concentrated L3 MLP projection is a strong counterexample to
+  using readout alignment alone as circuit evidence. Report a distributed
+  early-layer module network with no localized head or neuron rectifier.
+- **Artifacts:** `outputs/timestral_circuit_attribution.json`, checkpointed
+  module traces under `outputs/timestral_module_cells/`, and four-panel
+  `figs/timestral_circuit_attribution.png`; default Exp 10 `make` rebuilds them.
+
+
+## 25. Exp 10 Timestral Boundary Screen — Clean Latch and Run-Length Neurons
+
+- **Question:** Does the distributed common exit arise from simple shallow features
+  detecting non-degeneracy/boundary/run length, as suggested by the
+  “neurons are already clean” view? Fixed-length (`16` patches) contexts contain
+  repeated random patch `A` and at most one outlier: anti/zero/random at position
+  0, or an independent random outlier at positions `4/8/12/13/14/15`.
+- **Behaviour depends on run length after the outlier:** Median next-`A` NMSE is
+  bare `0.994`; p0 anti/zero/random `0.00249/0.00245/0.00236`; random p4
+  `0.00235`, p8 `0.00335`, p12 `0.00701`, p13 `0.03285`, p14 `1.23996`, p15
+  `0.99884`. Any prefix/outlier type works, but copying collapses when fewer
+  than two to three identical A patches follow the outlier.
+- **The common exit direction tracks the latch, not success itself:** Dot
+  projection/cosine of the final L3 residual difference onto the training anti
+  final-token readout is anti p0 `164.4/0.921`, zero p0 `144.8/0.887`, random p0
+  `147.9/0.924`, p4 `152.1/0.933`, p8 `145.5/0.927`, p12 `131.9/0.901`, p13
+  `123.7/0.880`, and p14 `112.0/0.839`, even though p14 fails behaviorally. At p15
+  the outlier is the final token and alignment collapses to cosine `0.176`.
+  Exit alignment is therefore necessary-looking but not sufficient for copy.
+- **L0 neuron 719 is a clean causal-latch detector:** Under bare its mean SwiGLU
+  activation is `-0.89` at every position. With an outlier at p8, before p8 it
+  stays `-0.89`, flips to `-0.07` at the outlier and remains about `-0.09`
+  afterward. At p0 it stays `-0.93` on the first token (no mismatch yet in causal
+  history) and flips to `-0.07` on the next token, then persists. All five top L0
+  neurons are similar step-like mismatch/history detectors, nearly invariant to
+  outlier type and position after the event.
+- **L2 neuron 1216 is an accumulator:** Bare is constant `+1.52`. At a boundary
+  it drops near zero and then becomes progressively more negative with each
+  following matching `A` (`-0.64`, `-0.73`, `-0.86`, ..., saturating near
+  `-1.2`). Before the boundary it remains at the bare level.
+- **L3 top neurons split into clean roles:** Neurons `703/229/1907` are persistent
+  latch-like units (step changes after any outlier). Neuron `1299` is a textbook
+  consolidated run-length detector: bare `-0.17`; after boundary it is near zero
+  at the outlier and climbs through roughly `3.0 -> 4.1 -> 4.9 -> 5.7 -> 6.0`
+  with successive matching A patches, then saturates. At the final token its
+  value is `3.07/4.19/4.93` for run length `1/2/3`, matching failed/partial/good
+  behavior. Neuron `1531` spikes on the outlier token itself (`1.1`), then drops
+  negative (`-0.33`) on following run tokens.
+- **Interpretation:** The observed common direction is a population readout of
+  simple, partially redundant features: causal-history mismatch latching in
+  L0/L1, graded run-length accumulation in L2/L3, and outlier/run-position
+  detectors in L3. These neurons do not each encode “copy”; they encode clean
+  primitive distinctions whose output vectors combine onto one control axis.
+  This directly supports the Goodfire-style clean-neuron picture without
+  attributing the mechanism to a single neuron or module.
+- **Claim boundary:** Tuning is descriptive; the screen does not prove that
+  neuron 1299 or 719 is causally necessary. Earlier removal of all L3 MLP
+  neurons had only a modest effect, so the accumulator family is likely
+  redundant. The alignment/success dissociation further shows that cosine to
+  the common direction cannot substitute for the missing run-length criterion.
+- **Artifacts:** `outputs/timestral_boundary_screen.json`, cached captures under
+  `outputs/timestral_module_cells/` and
+  `outputs/timestral_boundary_cells/`, and four-panel
+  `figs/timestral_boundary_screen.png`; default Exp 10 `make` rebuilds them.

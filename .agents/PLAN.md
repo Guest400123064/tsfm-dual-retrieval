@@ -303,6 +303,54 @@ supports a shared approximately rank-1 exit/remediation direction with a
 position-dependent magnitude profile. It does not uniquely identify a cold
 attractor, mismatch detector, or global `c_cold` vector; under that hypothesis
 the measured `prefix - bare` direction corresponds to exit, roughly `-c_cold`.
+Module accounting puts `74.95%` of the held-out L1 exit projection in the two
+FFNs (`45.22%` L1, `29.73%` L0) and `19.14%` in L1 sequence attention. Top-50 L1
+FFN neurons reproduce the complete all-FFN causal injection effect
+(`0.6942` versus `0.6989`, random-neuron controls `1.0534–1.0604`), but all-FFN
+injection only reaches `0.6989` versus bare `1.0548`, and improves only 8/16
+held-out `A` while worsening 8/16. Treat this as a sparse partial rectifier
+component, not a sufficient circuit. Stop the single-rectifier search; full and
+sample-uniform rescue still requires the remaining components.
+
+Timestral shows a more causally complete instance of the common-direction
+phenomenon. Its official symmetric inference has distinct plus and mirrored
+branches whose
+residual offsets are not sign-symmetric, so they must be analyzed separately.
+Both branches have common-energy fraction about `0.86` and held-out alignment
+about `0.92`; random/anti mean offsets align at cosine about `0.99`. Injecting
+the branch-specific training offset at L2 reduces held-out bare NMSE from
+`0.9937` to `0.00337/0.00356`, close to actual random/anti prefixes
+(`0.00236/0.00249`). L3 also rescues (`0.00477/0.00503`) while norm-matched
+Gaussian controls remain near baseline; L0–L2 controls can rescue partially or
+strongly, so early-layer effects are not direction-specific. The common exit
+direction in Timestral is therefore causal and much more complete, but its
+specificity is confined to the middle blocks.
+
+Timestral circuit attribution rejects a localized rectifier. At the clean L3
+readout, L3 MLP has a sparse projection (`31%` module share; top 5 neurons cover
+`68%` positive coverage and `98%` of the MLP net), but injecting or removing
+top-k/all L3 MLP neurons barely changes behavior (injection `0.981–0.985`
+versus bare `0.994`; anti removal `0.00264–0.00313` versus intact `0.00249`).
+The largest attention head contributes only `6.2%`. Removing single modules
+from anti has its largest effects at L0/L1 attention (`0.034/0.044` NMSE) and
+L0/L1 MLP (`0.011/0.014`), but no removal approaches bare failure. Timestral's
+common direction is causally distributed across redundant early modules; sparse
+readout concentration is not circuit evidence.
+
+Boundary-position probes support a clean local-feature population. With one
+outlier among repeated random A patches, anti/zero/random at p0 all rescue
+(`0.0025/0.0024/0.0024`), and random p4/p8/p12 rescue, but p13/p14/p15 degrade
+to `0.0329/1.240/0.999`. Thus copying needs a repeated run after the boundary.
+Top L0 neurons are persistent causal mismatch/history latches (neuron 719:
+`-0.89` uniform, flipping to about `-0.09` after any mismatch). L2 neuron 1216
+and L3 neuron 1299 are graded run-length accumulators; 1299 rises with
+consecutive matching patches and its final value (`3.07/4.19/4.93` for run
+length `1/2/3`) tracks failed/partial/good behavior. L3 neuron 1531 spikes only
+on the outlier token. The common exit direction still aligns strongly at p14
+(`cos=0.839`) despite behavioral failure, showing that the latch direction does
+not encode the separate run-length threshold. Next work: test whether the
+accumulator family is redundant, and causally perturb run length without moving
+the outlier.
 
 ## Final verification and narrative freeze
 

@@ -5,6 +5,7 @@ from retrieval.timesfm3_circuit import (
     attention_scores,
     duplicate_sources,
     edit_head_input,
+    rms_norm_linear_contributions,
     successor_sources,
     token_slice,
     zero_prefix_normalized_gain,
@@ -14,6 +15,25 @@ from retrieval.timesfm3_circuit import (
 def test_zero_prefix_gain_matches_running_variance_dilution():
     gain = zero_prefix_normalized_gain(4)
     np.testing.assert_allclose(gain**2, [2.0, 1.5, 4.0 / 3.0, 1.25])
+
+
+def test_rms_norm_linear_contributions_sum_to_projection():
+    generator = torch.Generator().manual_seed(4)
+    x = torch.randn(2, 3, 4, generator=generator)
+    linear = torch.nn.Linear(4, 5, bias=False)
+    norm = torch.nn.RMSNorm(5)
+    readout = torch.randn(3, 5, generator=generator)
+    raw = linear(x)
+    actual = np.einsum("bto,to->bt", norm(raw).detach().numpy(), readout.numpy())
+    contributions = rms_norm_linear_contributions(
+        x.numpy(),
+        raw.detach().numpy(),
+        linear.weight.detach().numpy(),
+        norm.weight.detach().numpy(),
+        readout.numpy(),
+        norm.eps,
+    )
+    np.testing.assert_allclose(contributions.sum(axis=-1), actual, atol=2e-6, rtol=1e-5)
 
 
 def test_cycle_successor_and_duplicate_offsets():

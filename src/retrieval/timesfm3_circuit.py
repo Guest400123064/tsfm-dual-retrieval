@@ -21,6 +21,35 @@ def zero_prefix_normalized_gain(length: int) -> np.ndarray:
     return np.sqrt((t + 1) / t)
 
 
+def rms_norm_linear_contributions(
+    x: np.ndarray,
+    raw: np.ndarray,
+    weight: np.ndarray,
+    norm_weight: np.ndarray,
+    readout: np.ndarray,
+    eps: float | None = None,
+) -> np.ndarray:
+    """Project each input channel of RMSNorm(Linear(x)) onto a readout.
+
+    Parameters are batch/token activations, the unnormalized linear output, the
+    linear weight, the RMSNorm weight, and one readout vector per token.
+    """
+    x, raw, weight = np.asarray(x), np.asarray(raw), np.asarray(weight)
+    norm_weight, readout = np.asarray(norm_weight), np.asarray(readout)
+    if (
+        x.ndim != 3
+        or x.shape[:-1] != raw.shape[:-1]
+        or weight.shape != (raw.shape[-1], x.shape[-1])
+        or norm_weight.shape != (raw.shape[-1],)
+        or readout.shape != raw.shape[1:]
+    ):
+        raise ValueError("incompatible RMSNorm linear contribution shapes")
+    epsilon = np.finfo(raw.dtype).eps if eps is None else eps
+    scale = 1.0 / np.sqrt(np.mean(raw**2, axis=-1, keepdims=True) + epsilon)
+    projected_weight = np.einsum("oi,o,to->ti", weight, norm_weight, readout)
+    return x * projected_weight[None] * scale
+
+
 @contextmanager
 def timesfm3_forward_controls(
     forecaster: Any,
