@@ -545,8 +545,9 @@ walkthrough reference before final paper drafting.
   and an exact bare functional fixed point. They do not yet identify an
   internal charge variable, counting code, QK/V geometry, or literal SSM-like
   recurrence.
-- **Artifacts:** `outputs/position_readout.json`, cached full/truncated cells,
-  and `figs/position_readout.png`; default Exp 10 `make` rebuilds the screening.
+- **Artifacts:** `outputs/position_readout_controls.json`, cached
+  full/truncated cells, and `figs/position_readout_controls.png`; default Exp 10
+  `make` rebuilds the screening.
 
 
 ## 19. Exp 10 Geometry Atlas — A Shared-Trajectory Candidate, Not an Identified Code
@@ -597,3 +598,53 @@ walkthrough reference before final paper drafting.
   every layer/position cell for position deviation, shared step/state, and
   effective rank. Default Exp 10 `make` rebuilds the atlas and all 300-dpi
   figures.
+
+
+## 20. Exp 10 Zero Controls and Common-Offset Transfer — Partial Mechanism Evidence
+
+- **Zero-prefix 2x2:** The control separates adding a reference patch from the
+  post-RevIN amplitude transient produced by zero. `bare_zero_gain` applies the
+  zero arm's normalized gain `sqrt((t+1)/t)` directly after RevIN without adding
+  a prefix; multiplying the raw input would be absorbed by running statistics.
+  `zero_frozen` keeps the zero patch but freezes TimesFM's native running
+  statistics after the first real `A`, leaving normalized `A` RMS at `sqrt(2)`.
+  Bare, gained-bare, zero, frozen-zero, random, and anti-phase form the six-arm
+  position readout.
+- **Amplitude alone is insufficient:** Bare median NMSE is `1.0423` at every
+  position. Gained-bare remains around `1.07–1.13` (`1.0089/1.1273/1.0750` at
+  `A1/A2/A16`). A reference patch is therefore necessary; the zero-induced gain
+  by itself does not unlock copying.
+- **Running statistics explain late zero decay:** Zero reaches
+  `0.0470/0.0152/0.0147` at `A2/A3/A4`, then rises to `0.6117` at `A16`.
+  Frozen-zero starts at `0.2861/0.0380/0.0286` and ends at `0.0567`. Anti-phase
+  ends at `0.0120`; random ends at `0.0681` on this training batch. Freezing
+  removes most late degradation, but does not justify attributing all early
+  rescue to gain. Full-position readouts match independently truncated official
+  forecasts within `2.8e-5` maximum absolute error across all six arms.
+- **Common-offset design:** On disjoint batches of 16 white-noise `A` patches
+  (training seeds `91000..91015`, evaluation seeds `92000..92015`), the offset
+  is the layer/position-wise mean of aligned random-prefix minus bare residuals.
+  Each layer is intervened on separately at all 16 bare context positions. A
+  fixed Gaussian direction with the same per-cell RMS is the perturbation
+  control. Direction diagnostics include training pairwise cosine, common-energy
+  fraction, and held-out delta-to-training-offset cosine.
+- **The direction is shared:** Training pairwise cosine has mean/median
+  `0.9129/0.9748`, common-energy fraction averages `0.8427`, and held-out
+  alignment has mean/median `0.9455/0.9862`. Layers 0 and 19 are weaker, so this
+  is not a uniform claim for every layer.
+- **Transfer is real but incomplete:** Held-out bare median NMSE is `1.0548`.
+  The best single-layer common-offset intervention is layer 5 at `0.5182`
+  (IQR `0.3808–0.7097`); its matched random-direction control is `3.9338`, and
+  several other random controls catastrophically increase error. The common
+  direction therefore carries causal remediation information, but does not
+  restore anti-phase-level copying or identify a complete copy circuit.
+- **Random-prefix rescue is not stable across batches:** Actual random-prefix
+  median NMSE changes from `0.0681` on seeds `91000..91015` to `0.4964` on the
+  held-out batch (IQR `0.0304–1.3655`). The common-offset median must not be
+  described as reproducing actual random-prefix behavior sample by sample.
+  Trace versus unhooked official forecast maximum absolute differences are
+  `2.50e-6` (bare) and `6.02e-6` (random), excluding tracing hooks as the cause.
+- **Artifacts:** `outputs/position_readout_controls.json`,
+  `figs/position_readout_controls.png`, `outputs/remediation_offset.json`,
+  `figs/remediation_offset.png`, and per-cell checkpoints under
+  `outputs/offset_cells/`. Default Exp 10 `make` rebuilds both follow-ups.

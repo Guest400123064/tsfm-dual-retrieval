@@ -262,7 +262,7 @@ raw bytes behind every final headline result.
 - Keep the existing GitHub-compatible math syntax; do not reintroduce
   `\(...\)` or `\[...\]` delimiters.
 
-### P1.4 — Identify reference-dependent accumulation geometry — **DESCRIPTIVE ATLAS DONE; causal test pending**
+### P1.4 — Identify reference-dependent accumulation geometry — **ATLAS + PARTIAL CAUSAL TRANSFER DONE; mechanism unresolved**
 
 - Trace per-layer Q/K/V and residual geometry across token positions for bare,
   anti-phase, zero, and random-reference controls on held-out random `A` patches.
@@ -284,9 +284,16 @@ random also largely rescues, bare layer-19 rank is high (`10.08`) despite
 failure, and RMS reaches a steady scale rather than charging monotonically. No
 single statistic explains persistence/decay, so the claim remains descriptive.
 A prefix-alignment bug exposed by the position plot was fixed at collection and
-the atlas rerun. Next, causally patch or project the candidate shared/value
-subspaces under all controls; do not label them charge/counting/copy codes before
-that test.
+the atlas rerun. Six-arm controls now show that zero's normalized gain alone does
+not rescue bare copying, while freezing statistics after the first real `A`
+removes most late zero-prefix decay (`A16` NMSE `0.6117 -> 0.0567`). A mean
+random-minus-bare residual direction agrees across batches (held-out cosine
+median `0.9862`), but its best single-layer transfer only reduces held-out bare
+NMSE from `1.0548` to `0.5182`; matched random directions do not reproduce the
+improvement. Actual random-prefix rescue is also batch-dependent (median
+`0.0681 -> 0.4964`). This is partial causal evidence for a shared remediation
+direction, not a complete charge/counting/copy circuit. Do not call random
+prefix a generally reliable fix or the offset a sufficient circuit.
 
 ## Final verification and narrative freeze
 

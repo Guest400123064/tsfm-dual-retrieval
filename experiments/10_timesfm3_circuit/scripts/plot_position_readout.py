@@ -12,6 +12,7 @@ from retrieval.plotting import (
     ACCENT,
     INK,
     MODEL_COLORS,
+    MUTED,
     apply_style,
     save_figure,
 )
@@ -20,19 +21,22 @@ from retrieval.plotting import (
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
-        "--input", type=Path, default=Path("outputs/position_readout.json")
+        "--input", type=Path, default=Path("outputs/position_readout_controls.json")
     )
     parser.add_argument(
-        "--output", type=Path, default=Path("figs/position_readout.png")
+        "--output", type=Path, default=Path("figs/position_readout_controls.png")
     )
     args = parser.parse_args(argv)
     data = json.loads(args.input.read_text())
     apply_style()
-    fig, ax = plt.subplots(figsize=(3.25, 3.1))
+    fig, ax = plt.subplots(figsize=(7.0, 4.2))
     styles = {
         "bare": (INK, "bare"),
-        "anti_phase": (ACCENT, "anti-phase"),
+        "bare_zero_gain": (MUTED, "bare + zero gain"),
         "zero": (MODEL_COLORS["ciproto"], "zero"),
+        "zero_frozen": (MODEL_COLORS["chronos2"], "zero frozen"),
+        "random": (MODEL_COLORS["timestral"], "random"),
+        "anti_phase": (ACCENT, "anti-phase"),
     }
     for arm, (color, label) in styles.items():
         row = data["arms"][arm]

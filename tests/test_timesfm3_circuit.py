@@ -7,7 +7,13 @@ from retrieval.timesfm3_circuit import (
     edit_head_input,
     successor_sources,
     token_slice,
+    zero_prefix_normalized_gain,
 )
+
+
+def test_zero_prefix_gain_matches_running_variance_dilution():
+    gain = zero_prefix_normalized_gain(4)
+    np.testing.assert_allclose(gain**2, [2.0, 1.5, 4.0 / 3.0, 1.25])
 
 
 def test_cycle_successor_and_duplicate_offsets():
@@ -65,6 +71,7 @@ def test_last_input_patch_aligns_prefix_shifted_positions():
 
 def test_forecast_patch_and_position_ablation_are_distinct():
     assert token_slice(18, 16, "last_input") == slice(15, 16)
+    assert token_slice(18, 16, "context") == slice(0, 16)
     assert token_slice(18, 16, "forecast") == slice(16, None)
     assert token_slice(18, 16, "input:3") == slice(3, 4)
     with np.testing.assert_raises(ValueError):

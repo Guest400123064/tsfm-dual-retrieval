@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
 
@@ -10,6 +11,71 @@ import numpy as np
 import torch
 
 Head = tuple[int, int]
+
+
+def zero_prefix_normalized_gain(length: int) -> np.ndarray:
+    """Effective normalized-patch gains induced by one zero-variance prefix."""
+    if length <= 0:
+        raise ValueError("length must be positive")
+    t = np.arange(1, length + 1, dtype=np.float64)
+    return np.sqrt((t + 1) / t)
+
+
+@contextmanager
+def timesfm3_forward_controls(
+    forecaster: Any,
+    *,
+    context_patches: int,
+    prefix_patches: int = 0,
+    normalized_gain: np.ndarray | None = None,
+    freeze_after: int | None = None,
+):
+    """Temporarily control TimesFM preprocessing without changing its weights."""
+    import timesfm3.torch.model as t3_model
+
+    core = forecaster.model
+    original_forward = core.forward
+    original_revin = t3_model.util.revin
+    gain = None if normalized_gain is None else np.asarray(normalized_gain)
+    if context_patches <= 0 or not 0 <= prefix_patches <= context_patches:
+        raise ValueError("invalid context/prefix patch counts")
+    if gain is not None:
+        if gain.shape != (context_patches - prefix_patches,):
+            raise ValueError("normalized gain must cover every non-prefix patch")
+        if np.any(gain <= 0):
+            raise ValueError("normalized gain must be positive")
+
+    def controlled_forward(*args, **kwargs):
+        if freeze_after is not None:
+            kwargs["freeze_after"] = freeze_after
+        return original_forward(*args, **kwargs)
+
+    def controlled_revin(
+        x: torch.Tensor,
+        mu: torch.Tensor,
+        sigma: torch.Tensor,
+        reverse: bool = False,
+    ) -> torch.Tensor:
+        output = original_revin(x, mu, sigma, reverse=reverse)
+        if gain is None or reverse or x.ndim != 4:
+            return output
+        if x.shape[2] < context_patches:
+            return output
+        scale = torch.as_tensor(gain, dtype=output.dtype, device=output.device).view(
+            1, 1, -1, 1
+        )
+        output = output.clone()
+        output[:, :, prefix_patches:context_patches] *= scale
+        return output
+
+    try:
+        core.forward = controlled_forward
+        if gain is not None:
+            t3_model.util.revin = controlled_revin  # ty: ignore[invalid-assignment]
+        yield
+    finally:
+        core.forward = original_forward
+        t3_model.util.revin = original_revin
 
 
 @dataclass
@@ -35,6 +101,8 @@ def token_slice(
         raise ValueError("a valid context length is required for this region")
     if region == "last_input":
         return slice(context - 1, context)
+    if region == "context":
+        return slice(0, context)
     if region == "forecast":
         return slice(context, None)
     if region == "forecast_first":
@@ -195,6 +263,7 @@ def run_timesfm3(
     patch_region: str = "suffix",
     ablate_region: str = "all",
     residual_patch: dict[int, np.ndarray] | None = None,
+    residual_add: dict[int, np.ndarray] | None = None,
     residual_region: str = "last_input",
     trace_attention: bool = False,
     trace_heads: Iterable[Head] = (),
@@ -215,6 +284,7 @@ def run_timesfm3(
     trace_set = set(trace_heads)
     patch = patch or {}
     residual_patch = residual_patch or {}
+    residual_add = residual_add or {}
     n_context = x.shape[1] // core.input_patch_len
     if ablate_set & patch.keys():
         raise ValueError("a head cannot be ablated and patched in the same run")
@@ -223,7 +293,11 @@ def run_timesfm3(
             raise ValueError(f"invalid layer: {layer}")
         if not 0 <= head < layers[layer].seq_attn.num_heads:
             raise ValueError(f"invalid head: {layer}/{head}")
-    if any(layer not in range(len(layers)) for layer in residual_patch):
+    if residual_patch.keys() & residual_add.keys():
+        raise ValueError("a residual layer cannot be replaced and added to together")
+    if any(
+        layer not in range(len(layers)) for layer in (*residual_patch, *residual_add)
+    ):
         raise ValueError("invalid residual layer")
 
     attention: list[np.ndarray | None] = [None] * len(layers)
@@ -302,26 +376,62 @@ def run_timesfm3(
             if trace_residuals:
                 residuals[layer] = value[:, 0].detach().float().cpu().numpy().copy()
             source = residual_patch.get(layer)
-            if source is None:
+            addition = residual_add.get(layer)
+            if source is None and addition is None:
                 return None
-            source_tensor = torch.from_numpy(np.asarray(source))
-            if source_tensor.ndim != 3 or source_tensor.shape[0] != value.shape[0]:
-                raise ValueError("residual source must be (batch, tokens, dims)")
             target_positions = token_slice(
                 value.shape[2], n_context, residual_region, patch_suffix
             )
-            source_context = (
-                source_tensor.shape[1] - 2
-                if residual_region not in ("all", "suffix")
-                else None
-            )
-            source_positions = token_slice(
-                source_tensor.shape[1], source_context, residual_region, patch_suffix
-            )
             edited = value.clone()
-            edited[:, 0, target_positions] = source_tensor[:, source_positions].to(
-                device=value.device, dtype=value.dtype
-            )
+            if source is not None:
+                source_tensor = torch.from_numpy(np.asarray(source))
+                if source_tensor.ndim != 3 or source_tensor.shape[0] != value.shape[0]:
+                    raise ValueError("residual source must be (batch, tokens, dims)")
+                source_context = (
+                    source_tensor.shape[1] - 2
+                    if residual_region not in ("all", "suffix")
+                    else None
+                )
+                source_positions = token_slice(
+                    source_tensor.shape[1],
+                    source_context,
+                    residual_region,
+                    patch_suffix,
+                )
+                edited[:, 0, target_positions] = source_tensor[:, source_positions].to(
+                    device=value.device, dtype=value.dtype
+                )
+            if addition is not None:
+                addition_tensor = torch.from_numpy(np.asarray(addition))
+                if (
+                    addition_tensor.ndim != 3
+                    or addition_tensor.shape[0] not in (1, value.shape[0])
+                    or addition_tensor.shape[-1] != value.shape[-1]
+                ):
+                    raise ValueError(
+                        "residual addition must be (1|batch, tokens, dims)"
+                    )
+                if (
+                    residual_region == "context"
+                    and addition_tensor.shape[1] == n_context
+                ):
+                    addition_positions = slice(None)
+                else:
+                    addition_context = (
+                        addition_tensor.shape[1] - 2
+                        if residual_region not in ("all", "suffix")
+                        else None
+                    )
+                    addition_positions = token_slice(
+                        addition_tensor.shape[1],
+                        addition_context,
+                        residual_region,
+                        patch_suffix,
+                    )
+                addition_tensor = addition_tensor.expand(value.shape[0], -1, -1)
+                edited[:, 0, target_positions] += addition_tensor[
+                    :, addition_positions
+                ].to(device=value.device, dtype=value.dtype)
             return (edited, *output[1:])
 
         return hook
