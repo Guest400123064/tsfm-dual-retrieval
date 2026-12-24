@@ -13,7 +13,7 @@ The score definitions follow [Olsson et al.'s induction-head analysis](https://t
 - The frozen head sets are then tested on `repK1` with bare, anti-phase, and zero prefixes. Prefix↔bare patching tests whether the rescue is mediated by the same heads.
 - `K=1` successor attention is not used for discovery: every historical successor is identical there. Attention entropy and previous/first-token mass are diagnostics only.
 - A final-head screening reads the next-`A` forecast at every context token for bare, anti-phase, and zero-prefix `repK1`. Positions are aligned by the number of observed `A` patches, and the final readout is checked against the official forecast.
-- A geometry atlas repeats 16 held-out white-noise `A` patches under bare, anti-phase, zero, and independent random prefixes. It traces residual, pre-RoPE Q/K/V, and post-RoPE Q/K at every layer and aligned `A` position. Metrics cover RMS, position variation, cross-`A` shared states/steps, step size/coherence, and effective rank.
+- A geometry atlas repeats 16 held-out white-noise `A` patches under bare, anti-phase, zero, and independent random prefixes. It traces residual, pre-RoPE Q/K/V, and post-RoPE Q/K at every layer and aligned `A` position. Metrics cover RMS, position variation, cross-`A` shared states/steps, step size/coherence, and effective rank. Layer-time heatmaps retain the full 20-layer × 16-position grid instead of averaging over time.
 
 “Same circuit” requires held-out retrieval effects, selective disruption of prefix rescue, and bidirectional transfer exceeding controls. Otherwise the result is narrowed to behavioral routing recovery or another mechanism.
 
@@ -51,3 +51,5 @@ Defaults: 8 discovery seeds, 16 held-out seeds, top 8 heads. Override the main s
 ![Geometry across depth](figs/geometry_depth.png)
 
 ![Residual geometry across positions](figs/geometry_position.png)
+
+Layer-time views: [position deviation](figs/geometry_time_position_deviation.png) (log color; values `≤1e-6` share the floor), [shared step](figs/geometry_time_shared_step.png), [shared state](figs/geometry_time_shared_state.png), and [effective rank](figs/geometry_time_effective_rank.png).

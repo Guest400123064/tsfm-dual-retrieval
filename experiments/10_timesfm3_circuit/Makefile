@@ -3,7 +3,7 @@ PY ?= $(ROOT)/.venv/bin/python
 
 .PHONY: all clean
 
-all: outputs/sweep.json figs/circuit_evidence.png outputs/path_sweep.json figs/path_evidence.png outputs/position_readout.json figs/position_readout.png outputs/geometry_sweep.json figs/geometry_depth.png figs/geometry_position.png
+all: outputs/sweep.json figs/circuit_evidence.png outputs/path_sweep.json figs/path_evidence.png outputs/position_readout.json figs/position_readout.png outputs/geometry_sweep.json figs/geometry_depth.png figs/geometry_position.png figs/geometry_time_position_deviation.png figs/geometry_time_shared_step.png figs/geometry_time_shared_state.png figs/geometry_time_effective_rank.png
 
 outputs/sweep.json: scripts/sweep.py $(ROOT)/src/retrieval/timesfm3_circuit.py $(ROOT)/src/retrieval/backends.py $(ROOT)/src/retrieval/motifs.py
 	$(PY) -u scripts/sweep.py --output $@
@@ -31,6 +31,9 @@ figs/geometry_depth.png: outputs/geometry_sweep.json scripts/plot_geometry.py $(
 
 figs/geometry_position.png: outputs/geometry_sweep.json scripts/plot_geometry.py $(ROOT)/src/retrieval/plotting.py
 	$(PY) scripts/plot_geometry.py --positions --input outputs/geometry_sweep.json --output $@
+
+figs/geometry_time_%.png: outputs/geometry_sweep.json scripts/plot_geometry.py $(ROOT)/src/retrieval/plotting.py
+	$(PY) scripts/plot_geometry.py --layer-time $* --input outputs/geometry_sweep.json --output $@
 
 clean:
 	rm -rf outputs/* figs/*

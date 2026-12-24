@@ -593,5 +593,7 @@ walkthrough reference before final paper drafting.
   subspace/trajectory for future causal intervention; it does not identify a
   charge variable, counting code, copy manifold, or SSM-like recurrence.
 - **Artifacts:** `outputs/geometry_sweep.json`, `figs/geometry_depth.png`, and
-  `figs/geometry_position.png`; default Exp 10 `make` rebuilds the atlas and
-  both 300-dpi figures.
+  `figs/geometry_position.png`; four `figs/geometry_time_*.png` heatmaps retain
+  every layer/position cell for position deviation, shared step/state, and
+  effective rank. Default Exp 10 `make` rebuilds the atlas and all 300-dpi
+  figures.
