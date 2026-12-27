@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 
+from retrieval.io import read_json
 from retrieval.plotting import (
     ACCENT,
     INK,
@@ -23,7 +23,6 @@ def _plot_real_world(data: dict, out_path: Path) -> None:
     apply_style()
     fig, axes = plt.subplots(1, 3, figsize=(TEXT_WIDTH, 2.65), constrained_layout=True)
 
-    # Panel A: Beat-aligned real MIT-BIH ECG across s=28..36 (canonical beat boundary 0)
     ax = axes[0]
     ea = data["ecg_beat_alignment"]
     xs = [28, 30, 32, 34, 36]
@@ -76,7 +75,6 @@ def _plot_real_world(data: dict, out_path: Path) -> None:
     ax.set_title("A. Real ECG $s=32$ backfire")
     ax.legend(loc="upper left", fontsize=4.8)
 
-    # Panel B: Both denoising arms (pulse_comb_s32 + ecg_beat_s32)
     ax = axes[1]
     dn_p = data["denoising_backfire"]["pulse_comb_s32"]
     dn_e = data["denoising_backfire"]["ecg_beat_s32"]
@@ -143,7 +141,6 @@ def _plot_real_world(data: dict, out_path: Path) -> None:
     ax.set_title("B. Denoising sweep (pulse & ECG)")
     ax.legend(loc="lower left", fontsize=4.8)
 
-    # Panel C: Multi-patch horizon H=32..128
     ax = axes[2]
     mh_r = data["multi_horizon"]["repK1_white"]
     mh_e = data["multi_horizon"]["ecg_beat_s32"]
@@ -296,7 +293,7 @@ def main() -> None:
     parser.add_argument("--output-dir", type=Path, required=True)
     args = parser.parse_args()
 
-    data = json.loads(args.input.read_text())
+    data = read_json(args.input)
     _plot_real_world(data, args.output_dir / "real_world_and_gating.png")
     _plot_prefix_vs_dither(data, args.output_dir / "prefix_vs_dither.png")
 

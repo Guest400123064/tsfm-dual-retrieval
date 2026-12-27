@@ -3,16 +3,15 @@
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 
 import numpy as np
-from sweep import prefix_inputs, provenance, repk1_cases, stats
+from sweep import prefix_inputs, provenance, random_prefix_cases, stats
 
 from retrieval.backends import forecast, load_model
 from retrieval.checkpoint import cached_array
 from retrieval.data import PATCH
-from retrieval.motifs import motif
+from retrieval.io import write_json
 from retrieval.timesfm3_circuit import (
     position_readout_timesfm3,
     timesfm3_forward_controls,
@@ -46,25 +45,14 @@ def main(argv=None) -> int:
     }
     print("loading TimesFM 3.0", flush=True)
     model = load_model("timesfm3")
-    bare_x, target = repk1_cases(range(91_000, 91_000 + args.n_eval))
-    random_prefix = np.stack(
-        [
-            motif("white", np.random.default_rng(seed + 800_000))
-            for seed in range(91_000, 91_000 + args.n_eval)
-        ]
-    )
+    bare_x, random, target = random_prefix_cases(91_000, args.n_eval)
     gain = zero_prefix_normalized_gain(bare_x.shape[1] // PATCH)
     inputs: dict[str, tuple[np.ndarray, int, np.ndarray | None, int | None]] = {
         "bare": (bare_x, 0, None, None),
         "bare_zero_gain": (bare_x, 0, gain, None),
         "zero": (prefix_inputs(bare_x, "zero"), 1, None, None),
         "zero_frozen": (prefix_inputs(bare_x, "zero"), 1, None, 1),
-        "random": (
-            np.concatenate([random_prefix, bare_x], axis=1).astype(np.float32),
-            1,
-            None,
-            None,
-        ),
+        "random": (random, 1, None, None),
         "anti_phase": (prefix_inputs(bare_x, "neg_first"), 1, None, None),
     }
     result["design"]["zero_normalized_gain"] = gain.tolist()
@@ -132,8 +120,7 @@ def main(argv=None) -> int:
             f"last={np.median(errors[:, -1]):.6f}",
             flush=True,
         )
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(result, indent=2) + "\n")
+    write_json(args.output, result)
     print(f"wrote {args.output}", flush=True)
     return 0
 

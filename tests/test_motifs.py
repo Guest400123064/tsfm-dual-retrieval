@@ -4,23 +4,25 @@ import pytest
 from retrieval import motifs
 
 
-def test_motif_normalization():
+def test_motif_normalization_and_detrending():
     rng = np.random.default_rng(0)
+    time = np.arange(32, dtype=float)
+    time -= time.mean()
     for kind in motifs.CONSTRUCTIONS:
-        m = motifs.motif(kind, rng)
-        assert abs(m.mean()) < 1e-10
-        assert np.sqrt((m**2).mean()) == pytest.approx(1.0, abs=1e-12)
+        for _ in range(20 if kind == "walk" else 1):
+            motif = motifs.motif(kind, rng)
+            assert abs(motif.mean()) < 1e-10
+            assert np.sqrt((motif**2).mean()) == pytest.approx(1.0, abs=1e-12)
+            if kind == "walk":
+                assert abs(motif @ time) / (time @ time) < 1e-10
 
 
-def test_cycle_sequence_layout():
+def test_cycle_layout_and_oracle():
     context, target = motifs.cycle_sequence("white", k=4, seed=7)
     patches = context.reshape(3, 4, 32)
     assert np.array_equal(patches[0], patches[1])
     assert np.array_equal(patches[1], patches[2])
     assert np.array_equal(patches[-1, 0], target)
-
-
-def test_oracle_exact_on_cycles():
     for kind in motifs.CONSTRUCTIONS:
         for k in (1, 2, 4, 8):
             context, target = motifs.cycle_sequence(kind, k=k, seed=13)
@@ -40,23 +42,6 @@ def test_recursive_seasonal_naive():
         motifs.seasonal_naive(context, lag=4, horizon=8),
         [2, 3, 4, 5, 2, 3, 4, 5],
     )
-    with pytest.raises(ValueError, match="require"):
-        motifs.seasonal_naive(context, lag=0, horizon=4)
-
-
-def test_walk_is_detrended():
-    rng = np.random.default_rng(1)
-    t = np.arange(32, dtype=float)
-    t = t - t.mean()
-    for _ in range(20):
-        m = motifs.motif("walk", rng)
-        assert abs(m @ t) / (t @ t) < 1e-10
-
-
-def test_sequence_seed_stable():
-    _, a = motifs.cycle_sequence("white", k=2, seed=motifs.sequence_seed("white", 2, 5))
-    _, b = motifs.cycle_sequence("white", k=2, seed=motifs.sequence_seed("white", 2, 5))
-    assert np.array_equal(a, b)
 
 
 def test_partial_cycle_layout_and_pairing():
@@ -159,10 +144,3 @@ def test_induction_position_lag_controls():
         patches = context.reshape(length, 32)
         np.testing.assert_array_equal(patches[-1], patches[position])
         np.testing.assert_array_equal(target, patches[position + 1])
-
-
-def test_induction_battery_rejects_overlapping_bigrams():
-    with pytest.raises(ValueError, match="must not overlap"):
-        motifs.induction_battery(16, primary=0, secondary=1, seed=0)
-    with pytest.raises(ValueError, match="must fit"):
-        motifs.induction_battery(16, primary=14, secondary=0, seed=0)

@@ -33,3 +33,17 @@ def test_multitone_composite_patch_period_is_lcm():
         assert np.allclose(patches[:, t], patches[:, t + 15], atol=1e-5)
     for lag in (1, 3, 5):
         assert not np.allclose(patches[:, :-lag], patches[:, lag:], atol=1e-5)
+
+
+def test_band_grid_and_multitone_composition():
+    grid = data.band_grid()
+    assert len(grid) == 60
+    assert grid[0] == 0.25 and grid[-1] == 15.0
+    assert sum(float(band).is_integer() for band in grid) == 15
+
+    phases = data.phase_grid(4)
+    xa, ya = data.pure_tone_contexts([3.0], phases)
+    xb, yb = data.pure_tone_contexts([7.25], phases)
+    x2, y2 = data.multitone_contexts([3.0, 7.25], np.stack([phases, phases], axis=1))
+    np.testing.assert_allclose(x2, xa + xb, atol=1e-5)
+    np.testing.assert_allclose(y2, ya + yb, atol=1e-5)

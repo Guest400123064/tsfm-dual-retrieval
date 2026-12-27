@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
 
+from retrieval.io import read_json
 from retrieval.plotting import (
     ACCENT,
     INK,
@@ -29,7 +29,7 @@ def main(argv=None) -> int:
         "--output", type=Path, default=Path("figs/remediation_offset.png")
     )
     args = parser.parse_args(argv)
-    data = json.loads(args.input.read_text())
+    data = read_json(args.input)
     apply_style()
     fig, axes = plt.subplots(3, 2, figsize=(TEXT_WIDTH, 8.25))
     heatmaps = (

@@ -5,6 +5,24 @@ from __future__ import annotations
 import numpy as np
 
 
+def unit(x: np.ndarray) -> np.ndarray:
+    """Normalize vectors along the last axis."""
+    return x / np.maximum(np.linalg.norm(x, axis=-1, keepdims=True), 1e-30)
+
+
+def direction_metrics(delta: np.ndarray) -> tuple[np.ndarray, ...]:
+    """Measure pairwise alignment, common energy, and mean-offset RMS."""
+    directions = unit(delta)
+    summed = directions.sum(axis=1)
+    batch = delta.shape[1]
+    pairwise = (np.sum(summed**2, axis=-1) - batch) / (batch * (batch - 1))
+    common = delta.mean(axis=1)
+    energy = np.sum(common**2, axis=-1) / np.maximum(
+        np.mean(np.sum(delta**2, axis=-1), axis=1), 1e-30
+    )
+    return pairwise, energy, np.sqrt(np.mean(common**2, axis=-1))
+
+
 def trajectory_metrics(x: np.ndarray) -> dict[str, np.ndarray]:
     """Measure position, cross-example, and step geometry of ``(batch, time, dim)``."""
     x = np.asarray(x, dtype=np.float64)

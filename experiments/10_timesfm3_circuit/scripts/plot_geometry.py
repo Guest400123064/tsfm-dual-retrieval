@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import LogNorm, Normalize
 
+from retrieval.io import read_json
 from retrieval.plotting import (
     ACCENT,
     INK,
@@ -38,7 +38,7 @@ def main(argv=None) -> int:
     parser.add_argument("--positions", action="store_true")
     parser.add_argument("--layer-time", choices=METRICS)
     args = parser.parse_args(argv)
-    data = json.loads(args.input.read_text())
+    data = read_json(args.input)
     representations = data["design"]["representations"]
     apply_style()
     if args.layer_time:

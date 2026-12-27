@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import csv
-import json
 from pathlib import Path
 
 import numpy as np
@@ -13,12 +12,15 @@ import wfdb
 from retrieval.backends import forecast, load_model
 from retrieval.checkpoint import cached_array
 from retrieval.data import PATCH, phase_grid
+from retrieval.data import resample as _resample_1d
 from retrieval.dither import (
     adjacent_patch_cosine,
     gated_dither_forecast,
     gated_prefix_anchor_forecast,
     prefix_anchor_forecast,
 )
+from retrieval.io import write_json
+from retrieval.metrics import nmse_stats as _nmse_stats
 
 DATA = Path(__file__).resolve().parent.parent / "data"
 ECG_RECORDS = ("100", "103", "112", "115", "121")
@@ -31,25 +33,11 @@ SEED = 42
 GATE_THRESHOLD = 0.85
 
 
-def _nmse_stats(pred: np.ndarray, target: np.ndarray) -> dict[str, float]:
-    per_row = np.mean((pred - target) ** 2, axis=1) / np.maximum(
-        np.mean(target**2, axis=1), 1e-12
-    )
-    q25, med, q75 = np.percentile(per_row, [25, 50, 75])
-    return {"median": float(med), "q25": float(q25), "q75": float(q75)}
-
-
 def _ptp_ratio(pred: np.ndarray, target: np.ndarray) -> float:
     """Median ratio of predicted peak-to-peak range to target peak-to-peak range."""
     p_amp = np.ptp(pred, axis=1)
     t_amp = np.maximum(np.ptp(target, axis=1), 1e-8)
     return float(np.median(p_amp / t_amp))
-
-
-def _resample_1d(sig: np.ndarray, out_len: int) -> np.ndarray:
-    xp = np.linspace(0.0, 1.0, len(sig))
-    x = np.linspace(0.0, 1.0, out_len)
-    return np.interp(x, xp, sig)
 
 
 def _load_ecg_beats(
@@ -234,7 +222,6 @@ def main() -> None:
         )
         return pred, trig
 
-    # Part A: Beat-aligned MIT-BIH ECG from canonical beat boundary 0
     print("=== Part A: Real MIT-BIH beat-aligned ECG (canonical beat start) ===")
     ecg_out: dict[str, dict] = {}
     grid_specs = [
@@ -289,8 +276,7 @@ def main() -> None:
             f"tfm3 {fb:.4f}->{fg:.4f} (ptp {fpb:.2f}->{fpg:.2f})"
         )
 
-    # Part B: Distortion-free denoising sweep (sigma: 0.50 -> 0.00, threshold=0.85
-    # plus high-threshold=0.985 sensitivity check for Timestral's narrow basin).
+    # High threshold probes Timestral's narrow basin.
     print("=== Part B: Distortion-free denoising sweep (both arms) ===")
     rng = np.random.default_rng(SEED)
     comb_1d = np.zeros(PATCH)
@@ -362,7 +348,6 @@ def main() -> None:
                 f"tfm3 {fb:.4f} / g85={fg:.4f}"
             )
 
-    # Part C: Multi-patch horizons H in {32, 64, 96, 128} & zero-regression controls
     print("=== Part C: Multi-patch horizons (H=32..128) & zero-regression ===")
     p1 = rng.standard_normal((16, PATCH))
     p1 = (p1 - p1.mean(axis=1, keepdims=True)) / p1.std(axis=1, keepdims=True)
@@ -438,7 +423,6 @@ def main() -> None:
             f"max_diff={zero_reg[dname]['H32']['timestral']['max_abs_diff']:.2e}"
         )
 
-    # Part D: Long-context dilution boundary for 1-patch prefix anchor (L=4..128)
     print("=== Part D: 1-patch prefix dilution across L=4..128 ===")
     phi = phase_grid(16)[:, None]
     p1_w = rng.standard_normal((16, PATCH))
@@ -544,8 +528,7 @@ def main() -> None:
         "zero_regression": zero_reg,
         "prefix_dilution": prefix_dilution,
     }
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(payload, indent=2) + "\n")
+    write_json(args.output, payload)
     print(f"wrote {args.output}")
 
 

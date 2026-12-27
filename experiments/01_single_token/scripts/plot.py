@@ -3,18 +3,15 @@
 from __future__ import annotations
 
 import argparse
-import json
-import sys
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
 
-HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / "src"))
+from retrieval import plotting
+from retrieval.io import read_json
 
-from retrieval import plotting  # noqa: E402
+HERE = Path(__file__).resolve().parent
 
 L_GRID = (1, 2, 4, 8, 16)
 
@@ -101,7 +98,7 @@ def main(argv=None) -> int:
     parser.add_argument("--output-dir", type=Path, default=HERE.parent / "figs")
     args = parser.parse_args(argv)
 
-    sweep = json.loads(args.sweep.read_text())
+    sweep = read_json(args.sweep)
     plotting.apply_style()
     conditions_figure(sweep, args.output_dir / "nmse_conditions.png")
     charging_figure(sweep, args.output_dir / "charging.png")

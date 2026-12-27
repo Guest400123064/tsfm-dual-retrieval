@@ -11,18 +11,15 @@ from __future__ import annotations
 
 import argparse
 import gc
-import json
-import sys
 import time
 from pathlib import Path
 
-import numpy as np
+from retrieval import backends, checkpoint, data, probe
+from retrieval.io import write_json
+from retrieval.metrics import error_cell as cell
+from retrieval.metrics import nmse_rows as nmse
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / "src"))
-
-from retrieval import backends, checkpoint, data  # noqa: E402
 
 ARMS = {"b7": 7.0, "b8": 8.0}
 M_GRID = (6, 8, 10, 12)
@@ -31,32 +28,8 @@ HORIZON = 32
 MODELS = ("timestral", "ciproto")
 
 
-def nmse(prediction: np.ndarray, target: np.ndarray) -> np.ndarray:
-    return ((prediction - target) ** 2).mean(axis=1) / (target**2).mean(axis=1)
-
-
-def cell(error: np.ndarray) -> dict:
-    return {
-        "nmse_median": float(np.median(error)),
-        "nmse_q25": float(np.percentile(error, 25)),
-        "nmse_q75": float(np.percentile(error, 75)),
-        "nmse": error.tolist(),
-    }
-
-
-def oracle_ls(x: np.ndarray, band: float, horizon: int = HORIZON) -> np.ndarray:
-    """Least-squares continuation of a pure tone of known ``band``."""
-    t_fit = np.arange(x.shape[1])
-    t_pred = x.shape[1] + np.arange(horizon)
-    basis = lambda t: np.stack(  # noqa: E731
-        [
-            np.cos(2 * np.pi * band * t / data.PATCH),
-            np.sin(2 * np.pi * band * t / data.PATCH),
-        ],
-        axis=1,
-    )
-    coef, *_ = np.linalg.lstsq(basis(t_fit), x.T, rcond=None)
-    return (basis(t_pred) @ coef).T
+def oracle_ls(x, band: float, horizon: int = HORIZON):
+    return probe.ls_continuation(x, [band], horizon)
 
 
 def main(argv=None) -> int:
@@ -117,8 +90,7 @@ def main(argv=None) -> int:
         del loaded[name]
     gc.collect()
 
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(output, indent=2) + "\n")
+    write_json(args.output, output)
     print(f"wrote {args.output}")
     return 0
 

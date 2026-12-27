@@ -3,21 +3,20 @@
 from __future__ import annotations
 
 import argparse
-import json
-import time
 from pathlib import Path
 
 import numpy as np
 import torch
-import torch.nn.functional as F
 
 from retrieval.data import PATCH, phase_grid, pure_tone_contexts
 from retrieval.dither import prefix_anchor_forecast
+from retrieval.io import read_json, write_json
+from retrieval.metrics import nmse_rows
 from retrieval.toy import (
     NOTCH7,
     ToyForecaster,
-    sample_mixed_batch,
     sample_patch_normalized_motif_cycles,
+    train_mixed,
 )
 
 MIXERS = ("rope", "nope")
@@ -28,10 +27,7 @@ N_EVAL_MOTIFS = 64
 
 
 def _nmse_median(pred: np.ndarray, target: np.ndarray) -> float:
-    per_row = np.mean((pred - target) ** 2, axis=1) / np.maximum(
-        np.mean(target**2, axis=1), 1e-12
-    )
-    return float(np.median(per_row))
+    return float(np.median(nmse_rows(pred, target)))
 
 
 def _predict(model: ToyForecaster, device: torch.device, x: np.ndarray) -> np.ndarray:
@@ -97,7 +93,7 @@ def _train_one(
     ckpt_path = ckpt_dir / f"v1_{mixer}_s{seed}_steps{steps}_batch{batch_size}.json"
     if ckpt_path.exists():
         print(f"cached {ckpt_path.name}", flush=True)
-        return json.loads(ckpt_path.read_text())
+        return read_json(ckpt_path)
 
     torch.manual_seed(seed)
     rng = np.random.default_rng(seed + 2000)
@@ -105,29 +101,7 @@ def _train_one(
         "rope", hidden_size=128, num_heads=4, use_rope=mixer == "rope"
     ).to(device)
     n_params = sum(p.numel() for p in model.parameters())
-    opt = torch.optim.AdamW(model.parameters(), lr=3e-3, weight_decay=1e-4)
-    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=steps, eta_min=1e-4)
-
-    t0 = time.time()
-    for _step in range(1, steps + 1):
-        xb, yb = sample_mixed_batch(
-            rng,
-            batch_size=batch_size,
-            n_patches=N_TRAIN_PATCHES,
-            notches=[NOTCH7],
-            noise_std=0.25,
-            p_motif=0.35,
-            motif_ks=(2, 3, 4, 5, 6, 7),
-        )
-        xt = torch.from_numpy(xb).to(device)
-        yt = torch.from_numpy(yb).view(batch_size, N_TRAIN_PATCHES, PATCH).to(device)
-        loss = F.mse_loss(model(xt), yt)
-        opt.zero_grad(set_to_none=True)
-        loss.backward()
-        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-        opt.step()
-        sched.step()
-    wall = time.time() - t0
+    wall = train_mixed(model, rng, steps, batch_size, N_TRAIN_PATCHES, [NOTCH7], device)
     metrics = _evaluate(model, device)
     result = {
         "mixer": mixer,
@@ -138,8 +112,7 @@ def _train_one(
         "wall_s": round(wall, 1),
         "metrics": metrics,
     }
-    ckpt_dir.mkdir(parents=True, exist_ok=True)
-    ckpt_path.write_text(json.dumps(result, indent=2) + "\n")
+    write_json(ckpt_path, result)
     print(
         f"{mixer:4s} s{seed} ({wall:6.1f}s) | "
         + " | ".join(
@@ -214,8 +187,7 @@ def main() -> None:
         "summary": summary,
         "runs": runs,
     }
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(payload, indent=2) + "\n")
+    write_json(args.output, payload)
     print(f"wrote {args.output}", flush=True)
 
 

@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 
+from retrieval.io import read_json
 from retrieval.plotting import (
     INK,
     MODEL_COLORS,
@@ -39,7 +39,7 @@ def main() -> None:
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
 
-    data = json.loads(args.input.read_text())
+    data = read_json(args.input)
     apply_style()
     fig, axes = plt.subplots(2, 2, figsize=(TEXT_WIDTH, 4.35), constrained_layout=True)
 

@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
 
+from retrieval.io import read_json
 from retrieval.plotting import ACCENT, INK, MUTED, TEXT_WIDTH, apply_style, save_figure
 
 REGIONS = ("suffix", "last_input", "forecast")
@@ -47,7 +47,7 @@ def main(argv=None) -> int:
     parser.add_argument("--input", type=Path, default=Path("outputs/path_sweep.json"))
     parser.add_argument("--output", type=Path, default=Path("figs/path_evidence.png"))
     args = parser.parse_args(argv)
-    data = json.loads(args.input.read_text())
+    data = read_json(args.input)
     apply_style()
     fig, grid = plt.subplots(2, 2, figsize=(TEXT_WIDTH, 5.5))
     axes = grid.ravel()

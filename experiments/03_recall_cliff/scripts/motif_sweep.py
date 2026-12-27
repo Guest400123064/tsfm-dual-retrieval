@@ -14,18 +14,17 @@ from __future__ import annotations
 
 import argparse
 import gc
-import json
-import sys
 import time
 from pathlib import Path
 
 import numpy as np
 
-HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / "src"))
+from retrieval import backends, checkpoint, motifs
+from retrieval.io import write_json
+from retrieval.metrics import error_cell as cell
+from retrieval.metrics import nmse_rows as nmse
 
-from retrieval import backends, checkpoint, motifs  # noqa: E402
+HERE = Path(__file__).resolve().parent
 
 M_GRID = (6, 8, 10, 12)
 N_SEEDS = 32
@@ -33,28 +32,9 @@ HORIZON = 32
 MODELS = ("timestral", "ciproto")
 
 
-def nmse(prediction: np.ndarray, target: np.ndarray) -> np.ndarray:
-    return ((prediction - target) ** 2).mean(axis=1) / (target**2).mean(axis=1)
-
-
-def cell(error: np.ndarray) -> dict:
-    return {
-        "nmse_median": float(np.median(error)),
-        "nmse_q25": float(np.percentile(error, 25)),
-        "nmse_q75": float(np.percentile(error, 75)),
-        "nmse": error.tolist(),
-    }
-
-
 def build(k: int, length: int) -> tuple[np.ndarray, np.ndarray]:
-    contexts, targets = [], []
-    for seed_idx in range(N_SEEDS):
-        context, target = motifs.partial_cycle(
-            k, seed=motifs.sequence_seed("white", k, seed_idx), length=length
-        )
-        contexts.append(context)
-        targets.append(target)
-    return np.stack(contexts), np.stack(targets)
+    seeds = [motifs.sequence_seed("white", k, seed) for seed in range(N_SEEDS)]
+    return motifs.partial_cycle_batch(k, seeds, length)
 
 
 def main(argv=None) -> int:
@@ -109,8 +89,7 @@ def main(argv=None) -> int:
         del loaded[name]
     gc.collect()
 
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(output, indent=2) + "\n")
+    write_json(args.output, output)
     print(f"wrote {args.output}")
     return 0
 

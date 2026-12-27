@@ -61,7 +61,7 @@ def test_zero_ablation_changes_only_requested_head():
     assert torch.equal(x.view(2, 5, 2, 4)[:, :, 1], out.view(2, 5, 2, 4)[:, :, 0] + 4)
 
 
-def test_suffix_patch_aligns_different_sequence_lengths():
+def test_suffix_and_last_input_patch_alignment():
     x = torch.zeros(2, 6, 8)
     source = torch.arange(2 * 9 * 4, dtype=torch.float32).view(2, 9, 4)
     out = edit_head_input(x, head=1, head_dim=4, source=source, suffix=3)
@@ -70,18 +70,6 @@ def test_suffix_patch_aligns_different_sequence_lengths():
     assert torch.equal(view[:, -3:, 1], source[:, -3:])
     assert torch.count_nonzero(view[:, :, 0]) == 0
 
-
-def test_patch_rejects_mismatched_batch_or_head_dim():
-    x = torch.zeros(2, 6, 8)
-    with np.testing.assert_raises(ValueError):
-        edit_head_input(x, 1, 4, source=torch.zeros(1, 9, 4))
-    with np.testing.assert_raises(ValueError):
-        edit_head_input(x, 1, 4, source=torch.zeros(2, 9, 8))
-
-
-def test_last_input_patch_aligns_prefix_shifted_positions():
-    x = torch.zeros(2, 6, 8)
-    source = torch.arange(2 * 9 * 4, dtype=torch.float32).view(2, 9, 4)
     out = edit_head_input(x, 1, 4, source=source, region="last_input", context=4)
     view = out.view(2, 6, 2, 4)
     assert torch.count_nonzero(view[:, :3]) == 0

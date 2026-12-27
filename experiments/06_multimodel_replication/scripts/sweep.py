@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import time
 from pathlib import Path
 
@@ -12,19 +11,18 @@ import numpy as np
 from retrieval.backends import forecast, forecast_timesfm3_diagonal, load_model
 from retrieval.checkpoint import cached_array
 from retrieval.data import PATCH, band_grid, phase_grid, pure_tone_contexts
+from retrieval.data import standardize_rows as _unit_rows_ctx
+from retrieval.dither import adjacent_patch_difference as _adj_patch_diff
 from retrieval.dither import dither_forecast
-from retrieval.motifs import CONSTRUCTIONS, motif
-from retrieval.probe import band_basis, khat
+from retrieval.io import write_json
+from retrieval.metrics import nmse_stats as _nmse_stats
+from retrieval.motifs import CONSTRUCTIONS, cycle_batch, partial_cycle_batch
+from retrieval.probe import band_projection as _band_proj
+from retrieval.probe import khat
 
 CONTEXT = 512
 HORIZON = PATCH
 SEED = 42
-
-
-def _nmse_stats(pred: np.ndarray, target: np.ndarray) -> dict[str, float]:
-    per_row = np.mean((pred - target) ** 2, axis=1) / np.mean(target**2, axis=1)
-    q25, med, q75 = np.percentile(per_row, [25, 50, 75])
-    return {"median": float(med), "q25": float(q25), "q75": float(q75)}
 
 
 def _r2(a: np.ndarray, b: np.ndarray) -> float:
@@ -33,54 +31,18 @@ def _r2(a: np.ndarray, b: np.ndarray) -> float:
     return 1.0 - ss_res / max(ss_tot, 1e-12)
 
 
-def _unit_rows_ctx(x: np.ndarray, ctx_len: int | None = None) -> np.ndarray:
-    ref = x if ctx_len is None else x[:, :ctx_len]
-    mu = ref.mean(axis=1, keepdims=True)
-    sd = ref.std(axis=1, keepdims=True)
-    return (x - mu) / sd
-
-
-def _band_proj(y: np.ndarray, band: float) -> np.ndarray:
-    basis = band_basis(y.shape[1], band, k=PATCH)
-    coef, *_ = np.linalg.lstsq(basis, y.T, rcond=None)
-    return (basis @ coef).T
-
-
-def _adj_patch_diff(x_ctx: np.ndarray, patch: int = PATCH) -> float:
-    patches = x_ctx.reshape(len(x_ctx), -1, patch)
-    diffs = patches[:, 1:, :] - patches[:, :-1, :]
-    rms_diff = np.sqrt(np.mean(diffs**2, axis=(1, 2)))
-    ctx_std = np.std(x_ctx, axis=1)
-    return float(np.median(rms_diff / np.maximum(ctx_std, 1e-8)))
-
-
 def _make_motif_cycles(
     kind: str, k_period: int, n_seeds: int, patch: int, n_cycles: int = 3
 ) -> tuple[np.ndarray, np.ndarray]:
-    xs, ys = [], []
-    for seed in range(n_seeds):
-        rng = np.random.default_rng(10_000 * k_period + seed)
-        cyc = np.concatenate([motif(kind, rng, n=patch) for _ in range(k_period)])
-        full = np.tile(cyc, n_cycles + 1)
-        ctx = n_cycles * k_period * patch
-        xs.append(full[:ctx])
-        ys.append(full[ctx : ctx + patch])
-    return np.stack(xs).astype(np.float32), np.stack(ys).astype(np.float32)
+    seeds = [10_000 * k_period + seed for seed in range(n_seeds)]
+    return cycle_batch(kind, k_period, seeds, n_cycles=n_cycles, n=patch)
 
 
 def _make_partial_cycles(
     m_period: int, n_patches: int, n_seeds: int, patch: int
 ) -> tuple[np.ndarray, np.ndarray]:
-    xs, ys = [], []
-    reps = (n_patches + 1 + m_period - 1) // m_period
-    for seed in range(n_seeds):
-        rng = np.random.default_rng(20_000 * m_period + seed)
-        cyc = np.concatenate([motif("white", rng, n=patch) for _ in range(m_period)])
-        full = np.tile(cyc, reps)
-        ctx = n_patches * patch
-        xs.append(full[:ctx])
-        ys.append(full[ctx : ctx + patch])
-    return np.stack(xs).astype(np.float32), np.stack(ys).astype(np.float32)
+    seeds = [20_000 * m_period + seed for seed in range(n_seeds)]
+    return partial_cycle_batch(m_period, seeds, n_patches, n=patch)
 
 
 def _run_exp01_timesfm3(tfm, cache_dir: Path) -> dict:
@@ -265,7 +227,6 @@ def _run_exp05_timesfm3(tfm, cache_dir: Path) -> dict:
             lambda x=x: forecast("timesfm3", tfm, x, batch=16, horizon=HORIZON),
         )
 
-    # A. Orthogonal harmonic contagion
     mix_b4_b7 = 0.7 * s_b4 + 0.3 * s_b7
     mix_b4_b15 = 0.7 * s_b4 + 0.3 * s_b15
     mix_b425_b7 = 0.7 * s_b425 + 0.3 * s_b7
@@ -308,7 +269,6 @@ def _run_exp05_timesfm3(tfm, cache_dir: Path) -> dict:
         harmonic[label] = entry
         print(f"  harm {label:16s} tot={tot_m:.4f} b1={b1_m:.4f}")
 
-    # B. Wide cold-start basin width on pure repK1
     basin_perts = {"iid": iid_base, "linear_ramp": ramp, "slow_b037": s_b037}
     amps = (0.0, 0.1, 0.2, 0.5, 0.8, 1.0, 1.5)
     basin: dict[str, dict] = {}
@@ -333,7 +293,6 @@ def _run_exp05_timesfm3(tfm, cache_dir: Path) -> dict:
                 f"{basin[pname][f'{amp:.2f}'][mkey]['median']:.4f}"
             )
 
-    # C. Scale-normalized parity-carrier dithering + ablations
     dither_targets = {
         "repK1_white": rep1,
         "b7": s_b7,
@@ -533,8 +492,7 @@ def main() -> None:
         "exp05_timesfm3": _run_exp05_timesfm3(tfm, cache_dir),
         "chronos2_ablation": _run_chronos2_ablation(ch2, cache_dir),
     }
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(payload, indent=2) + "\n")
+    write_json(args.output, payload)
     print(f"wrote {args.output} in {time.time() - t0:.1f}s")
 
 

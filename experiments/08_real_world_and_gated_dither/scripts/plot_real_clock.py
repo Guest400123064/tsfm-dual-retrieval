@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
 
 from retrieval import plotting
+from retrieval.io import read_json
 
 GRIDS = (
     "raw_native",
@@ -27,7 +27,7 @@ def main() -> None:
     parser.add_argument("--input", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    data = json.loads(args.input.read_text())
+    data = read_json(args.input)
     plotting.apply_style()
     fig, axes = plt.subplots(1, 3, figsize=(plotting.TEXT_WIDTH, 2.5))
     x = np.arange(len(GRIDS))

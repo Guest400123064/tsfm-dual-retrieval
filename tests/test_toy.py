@@ -74,11 +74,8 @@ def test_sample_motif_cycles_per_patch_norm_and_no_fixed_lag_shortcut():
         rng, n_rows=64, k_values=(3, 5, 7), n_patches=16
     )
     patches = seq.reshape(64, 17, 32)
-    # Every individual 32-sample patch is zero-mean unit-RMS.
     np.testing.assert_allclose(patches.mean(axis=-1), 0.0, atol=1e-6)
     np.testing.assert_allclose(np.sqrt((patches**2).mean(axis=-1)), 1.0, atol=1e-6)
-    # Target patch (idx 16) is NOT always equal to patch 0 (since K in {3,5,7}
-    # does not divide 16).
     eq_patch0 = np.all(np.isclose(patches[:, 16], patches[:, 0], atol=1e-5), axis=-1)
     assert not eq_patch0.any()
 

@@ -3,29 +3,23 @@
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 
 import numpy as np
-from sweep import nmse_rows, prefix_inputs, provenance, repk1_cases, stats
+from sweep import (
+    nmse_rows,
+    prefix_inputs,
+    provenance,
+    random_prefix_cases,
+    stats,
+)
 
 from retrieval.backends import forecast, load_model
 from retrieval.checkpoint import cached_array
 from retrieval.data import PATCH
-from retrieval.motifs import motif
+from retrieval.geometry import direction_metrics, unit
+from retrieval.io import write_json
 from retrieval.timesfm3_circuit import run_timesfm3
-
-
-def cases(seed: int, n: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    bare, target = repk1_cases(range(seed, seed + n))
-    random_prefix = np.stack(
-        [
-            motif("white", np.random.default_rng(s + 800_000))
-            for s in range(seed, seed + n)
-        ]
-    )
-    random = np.concatenate([random_prefix, bare], axis=1).astype(np.float32)
-    return bare, random, target
 
 
 def trace(model, x: np.ndarray, cache: Path, name: str):
@@ -42,22 +36,6 @@ def trace(model, x: np.ndarray, cache: Path, name: str):
         lambda: run_timesfm3(model, x).prediction,
     )
     return residuals, prediction
-
-
-def unit(x: np.ndarray) -> np.ndarray:
-    return x / np.maximum(np.linalg.norm(x, axis=-1, keepdims=True), 1e-30)
-
-
-def direction_metrics(delta: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    directions = unit(delta)
-    summed = directions.sum(axis=1)
-    batch = delta.shape[1]
-    pairwise = (np.sum(summed**2, axis=-1) - batch) / (batch * (batch - 1))
-    common = delta.mean(axis=1)
-    energy = np.sum(common**2, axis=-1) / np.maximum(
-        np.mean(np.sum(delta**2, axis=-1), axis=1), 1e-30
-    )
-    return pairwise, energy
 
 
 def main(argv=None) -> int:
@@ -94,13 +72,12 @@ def main(argv=None) -> int:
     }
 
     def save() -> None:
-        args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(json.dumps(result, indent=2) + "\n")
+        write_json(args.output, result)
 
     print("loading TimesFM 3.0", flush=True)
     model = load_model("timesfm3")
-    train_bare, train_random, _ = cases(91_000, args.n_train)
-    eval_bare, eval_random, target = cases(92_000, args.n_eval)
+    train_bare, train_random, _ = random_prefix_cases(91_000, args.n_train)
+    eval_bare, eval_random, target = random_prefix_cases(92_000, args.n_eval)
     train_anti = prefix_inputs(train_bare, "neg_first")
     eval_anti = prefix_inputs(eval_bare, "neg_first")
     train_bare_r, _ = trace(model, train_bare, cache, f"train_bare_{args.n_train}")
@@ -140,7 +117,7 @@ def main(argv=None) -> int:
         train_delta = train_prefix_r[:, :, 1 : n_a + 1] - train_bare_r[:, :, :n_a]
         eval_delta = eval_prefix_r[:, :, 1 : n_a + 1] - eval_bare_r[:, :, :n_a]
         offset = train_delta.mean(axis=1)
-        pairwise, energy = direction_metrics(train_delta)
+        pairwise, energy, _ = direction_metrics(train_delta)
         eval_alignment = np.sum(unit(eval_delta) * unit(offset)[:, None], axis=-1).mean(
             axis=1
         )

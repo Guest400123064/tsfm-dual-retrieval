@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 from functools import partial
 from pathlib import Path
 
@@ -12,11 +11,14 @@ import wfdb
 
 from retrieval.backends import forecast, load_model
 from retrieval.checkpoint import cached_array
+from retrieval.data import resample as _resample_1d
 from retrieval.dither import (
     adjacent_patch_cosine,
     dither_forecast,
     prefix_anchor_forecast,
 )
+from retrieval.io import write_json
+from retrieval.metrics import nmse_rows as _errors
 from retrieval.motifs import seasonal_naive
 
 DATA = Path(__file__).resolve().parent.parent / "data" / "mitdb"
@@ -29,12 +31,6 @@ MODEL_CONFIGS = {
 SEED = 42
 CONTEXT = 512
 HORIZON = 32
-
-
-def _resample_1d(signal: np.ndarray, out_len: int) -> np.ndarray:
-    xp = np.linspace(0.0, 1.0, len(signal))
-    x = np.linspace(0.0, 1.0, out_len)
-    return np.interp(x, xp, signal)
 
 
 def _load_windows(
@@ -103,12 +99,6 @@ def _make_grid(
         "horizon": horizon,
     }
     return np.stack(xs).astype(np.float32), np.stack(ys).astype(np.float32), metadata
-
-
-def _errors(prediction: np.ndarray, target: np.ndarray) -> np.ndarray:
-    return np.mean((prediction - target) ** 2, axis=1) / np.maximum(
-        np.mean(target**2, axis=1), 1e-12
-    )
 
 
 def _summary(values: np.ndarray, records: np.ndarray) -> dict:
@@ -297,8 +287,7 @@ def main() -> None:
     output["gate_cv"] = {
         name: _cross_validate(candidate_errors, records, name) for name in models
     }
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(output, indent=2) + "\n")
+    write_json(args.output, output)
     print(f"wrote {args.output}")
 
 

@@ -19,6 +19,7 @@ The score definitions follow [Olsson et al.'s induction-head analysis](https://t
 - The Timestral extension keeps its official symmetric plus/mirrored forward branches separate, estimates random/anti-minus-bare common directions in each branch, scans every block with branch-specific held-out injections, and uses norm-matched Gaussian directions as controls.
 - Timestral circuit attribution reconstructs L0–L3 from attention and SwiGLU outputs, projects every module/head/neuron contribution onto the L3 readout, and causally tests top-k neuron injection into bare, per-sample top-k neuron removal from anti, and single-module removal from anti.
 - A boundary screen places one outlier at positions `0/4/8/12/13/14/15` among repeated patches, measures forecast recovery and exit-direction alignment, and tracks top L0–L3 MLP neurons across token positions.
+- Direct neuron interventions replace the post-SwiGLU activations entering `w3` for L0-719 and L3-1299 in both symmetric branches. They test anti-to-bare sufficiency, artificial run activation at p14, and anti-to-bare clamping necessity, with random L0/L3 neuron controls.
 
 “Same circuit” requires held-out retrieval effects, selective disruption of prefix rescue, and bidirectional transfer exceeding controls. Otherwise the result is narrowed to behavioral routing recovery or another mechanism.
 
@@ -53,6 +54,7 @@ The score definitions follow [Olsson et al.'s induction-head analysis](https://t
 - One outlier at p0 as anti/zero/random all rescues (`0.00249/0.00245/0.00236`); random outliers at p4/p8/p12 also work (`0.00235/0.00335/0.00701`), while p13/p14/p15 degrade to `0.0329/1.240/0.999`. Copy therefore requires roughly three repeated A patches after the boundary.
 - Final L3 residual alignment remains high even when behavior fails: exit-direction cosine is `0.901/0.880/0.839` at p12/p13/p14, versus `0.176` at p15. The common direction captures an opened boundary latch but not the separate run-length threshold.
 - L0 neuron 719 is a persistent causal mismatch latch: constant `-0.89` under bare, flipping to about `-0.09` after any mismatch and staying there. L2 neuron 1216 and L3 neuron 1299 are graded accumulators: 1299 rises with consecutive matching A patches and ends at `3.07/4.19/4.93` for run length `1/2/3`, tracking failed/partial/good behavior. L3 neuron 1531 spikes on the outlier itself. These are clean, distinct primitive features feeding the shared axis rather than polysemantic “copy neurons”.
+- Direct single-neuron edits are mostly inert. Replacing 719/1299/both activations in bare with their anti trajectories gives NMSE `0.99358/0.98914/0.98895` versus bare `0.99368`; imposing them on p14 worsens `1.23996` to `1.24534/1.32138/1.32425`. Clamping anti activations to bare gives `0.002502/0.002675/0.002690` versus anti `0.002486`, while random-neuron controls remain `0.002486–0.002492`. Neuron 1299 has a small selective causal contribution (`~7.6%` NMSE increase) but is not sufficient or a behavioral switch; 719 has no meaningful individual effect.
 
 ## How to run
 
@@ -61,7 +63,7 @@ make
 make clean  # remove generated results and cached cells
 ```
 
-Defaults: 8 discovery seeds, 16 held-out seeds, top 8 heads. Override the main screen with `python -u scripts/sweep.py --n-discovery 8 --n-eval 16 --top-k 8`; the follow-ups use 16 seeds. Cells are checkpointed under `outputs/cells/`, `outputs/path_cells/`, `outputs/offset_cells/`, `outputs/rectifier_cells/`, `outputs/timestral_cells/`, `outputs/timestral_module_cells/`, and `outputs/timestral_boundary_cells/`; geometry is checkpointed after each arm.
+Defaults: 8 discovery seeds, 16 held-out seeds, top 8 heads. Override the main screen with `python -u scripts/sweep.py --n-discovery 8 --n-eval 16 --top-k 8`; the follow-ups use 16 seeds. Cells are checkpointed under `outputs/cells/`, `outputs/path_cells/`, `outputs/offset_cells/`, `outputs/rectifier_cells/`, `outputs/timestral_cells/`, `outputs/timestral_module_cells/`, `outputs/timestral_boundary_cells/`, and `outputs/timestral_neuron_cells/`; geometry is checkpointed after each arm.
 
 ![Circuit evidence](figs/circuit_evidence.png)
 
@@ -78,6 +80,8 @@ Defaults: 8 discovery seeds, 16 held-out seeds, top 8 heads. Override the main s
 ![Timestral circuit attribution and causal checks](figs/timestral_circuit_attribution.png)
 
 ![Timestral boundary and run-length screen](figs/timestral_boundary_screen.png)
+
+![Timestral neuron interventions](figs/timestral_neuron_interventions.png)
 
 ![Geometry across depth](figs/geometry_depth.png)
 

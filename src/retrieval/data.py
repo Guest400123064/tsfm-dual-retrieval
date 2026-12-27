@@ -10,6 +10,24 @@ PATCH = 32
 N_PHASE = 16
 
 
+def resample(signal: np.ndarray, length: int) -> np.ndarray:
+    """Linearly resample one signal on the unit interval."""
+    return np.interp(
+        np.linspace(0.0, 1.0, length),
+        np.linspace(0.0, 1.0, len(signal)),
+        signal,
+    )
+
+
+def standardize_rows(x: np.ndarray, context: int | None = None) -> np.ndarray:
+    """Center and scale rows using either the full row or its context prefix."""
+    x = np.asarray(x)
+    reference = x if context is None else x[:, :context]
+    mean = reference.mean(axis=1, keepdims=True)
+    scale = np.maximum(reference.std(axis=1, keepdims=True), 1e-8)
+    return (x - mean) / scale
+
+
 def phase_grid(n_phase: int = N_PHASE) -> np.ndarray:
     """Uniform phases on ``[0, 2*pi)``."""
     if n_phase <= 0:

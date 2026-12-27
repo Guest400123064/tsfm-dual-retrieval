@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 
 import numpy as np
@@ -11,6 +10,8 @@ from sweep import nmse_rows, prefix_inputs, provenance, repk1_cases, stats
 
 from retrieval.backends import load_model
 from retrieval.checkpoint import cached_array
+from retrieval.geometry import unit
+from retrieval.io import write_json
 from retrieval.timesfm3_circuit import rms_norm_linear_contributions, run_timesfm3
 
 LAYERS = (0, 1)
@@ -99,10 +100,6 @@ def aligned(trace: np.ndarray, prefix: bool) -> dict[str, np.ndarray]:
         name: value[:, 1:17] if prefix else value[:, :16]
         for name, value in values.items()
     }
-
-
-def unit(x: np.ndarray) -> np.ndarray:
-    return x / np.maximum(np.linalg.norm(x, axis=-1, keepdims=True), 1e-30)
 
 
 def project(x: np.ndarray, readout: np.ndarray) -> np.ndarray:
@@ -406,8 +403,7 @@ def main(argv=None) -> int:
         lambda: run_timesfm3(model, inputs["eval_bare"]).prediction,
     )
     result["eval_baseline"] = stats(nmse_rows(baseline_prediction, eval_target))
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(result, indent=2) + "\n")
+    write_json(args.output, result)
     for name, values in result["components"].items():
         print(f"{name}: net={values['net_projection']:.6f}", flush=True)
     print(f"dominant: {result['dominant_submodule']}", flush=True)

@@ -12,18 +12,17 @@ from __future__ import annotations
 
 import argparse
 import gc
-import json
-import sys
 import time
 from pathlib import Path
 
 import numpy as np
 
-HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / "src"))
+from retrieval import backends, checkpoint, data, probe
+from retrieval.io import write_json
+from retrieval.metrics import error_cell as cell
+from retrieval.metrics import nmse_rows as nmse
 
-from retrieval import backends, checkpoint, data, probe  # noqa: E402
+HERE = Path(__file__).resolve().parent
 
 PAIRS = {
     "invA": ((2 + 1 / 3, 3 + 1 / 5), (3, 5)),
@@ -35,19 +34,6 @@ L_GRID = tuple(range(4, 26))
 N_PHASE = 16
 HORIZON = 32
 MODELS = ("timestral", "ciproto")
-
-
-def nmse(prediction: np.ndarray, target: np.ndarray) -> np.ndarray:
-    return ((prediction - target) ** 2).mean(axis=1) / (target**2).mean(axis=1)
-
-
-def cell(error: np.ndarray) -> dict:
-    return {
-        "nmse_median": float(np.median(error)),
-        "nmse_q25": float(np.percentile(error, 25)),
-        "nmse_q75": float(np.percentile(error, 75)),
-        "nmse": error.tolist(),
-    }
 
 
 def main(argv=None) -> int:
@@ -108,8 +94,7 @@ def main(argv=None) -> int:
         del loaded[name]
     gc.collect()
 
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(output, indent=2) + "\n")
+    write_json(args.output, output)
     print(f"wrote {args.output}")
     return 0
 

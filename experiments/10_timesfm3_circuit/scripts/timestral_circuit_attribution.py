@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import json
-import os
 from pathlib import Path
 
 import numpy as np
@@ -13,22 +11,12 @@ from timestral_common_direction import run_timestral
 
 from retrieval.backends import forecast, load_model
 from retrieval.checkpoint import cached_array
+from retrieval.checkpoint import cached_arrays as load_cached
+from retrieval.geometry import unit
+from retrieval.io import write_json
 
 LAYERS = tuple(range(4))
 TARGET_LAYER = 3
-
-
-def load_cached(cache: Path, name: str, compute):
-    path = cache / f"{name}.npz"
-    if path.exists():
-        with np.load(path) as cached:
-            return {key: cached[key] for key in cached.files}
-    arrays = compute()
-    cache.mkdir(parents=True, exist_ok=True)
-    tmp = cache / f".{name}.tmp.npz"
-    np.savez(tmp, **arrays)
-    os.replace(tmp, path)
-    return arrays
 
 
 def capture_modules(model, x: np.ndarray) -> dict[str, np.ndarray]:
@@ -102,10 +90,6 @@ def capture_modules(model, x: np.ndarray) -> dict[str, np.ndarray]:
         key: np.stack([captured[0][key], captured[1][key]], axis=0)
         for key in captured[0]
     }
-
-
-def unit(x: np.ndarray) -> np.ndarray:
-    return x / np.maximum(np.linalg.norm(x, axis=-1, keepdims=True), 1e-30)
 
 
 def aligned(values: np.ndarray, prefix: bool) -> np.ndarray:
@@ -593,8 +577,7 @@ def main(argv=None) -> int:
         )
         print(f"remove {module}: {median:.6f}", flush=True)
     result["module_ablation"] = module_ablation
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(result, indent=2) + "\n")
+    write_json(args.output, result)
     for name, values in module_results.items():
         print(
             f"{name}: net={values['net_total']:.1f}, "

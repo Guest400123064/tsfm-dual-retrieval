@@ -3,18 +3,15 @@
 from __future__ import annotations
 
 import argparse
-import json
-import sys
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
 
-HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / "src"))
+from retrieval import motifs, plotting
+from retrieval.io import read_json
 
-from retrieval import motifs, plotting  # noqa: E402
+HERE = Path(__file__).resolve().parent
 
 K_GRID = (1, 2, 4, 8, 16, 32)
 
@@ -159,14 +156,12 @@ def main(argv=None) -> int:
     parser.add_argument("--output-dir", type=Path, default=HERE.parent / "figs")
     args = parser.parse_args(argv)
 
-    sweep = json.loads(args.sweep.read_text())
+    sweep = read_json(args.sweep)
     plotting.apply_style()
     dissociation_figure(sweep, args.output_dir / "dissociation.png")
     examples_figure(sweep, args.forecasts, args.output_dir / "examples.png")
     if args.controls.exists():
-        controls_figure(
-            json.loads(args.controls.read_text()), args.output_dir / "controls.png"
-        )
+        controls_figure(read_json(args.controls), args.output_dir / "controls.png")
     return 0
 
 

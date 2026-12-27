@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
 
+from retrieval.io import read_json
 from retrieval.plotting import (
     ACCENT,
     INK,
@@ -27,7 +27,7 @@ def main(argv=None) -> int:
         "--output", type=Path, default=Path("figs/circuit_evidence.png")
     )
     args = parser.parse_args(argv)
-    data = json.loads(args.input.read_text())
+    data = read_json(args.input)
     apply_style()
     fig, axes = plt.subplots(2, 2, figsize=(TEXT_WIDTH, 5.5))
     top = {tuple(head) for head in data["selected"]["top"]}

@@ -352,6 +352,16 @@ not encode the separate run-length threshold. Next work: test whether the
 accumulator family is redundant, and causally perturb run length without moving
 the outlier.
 
+Direct single-neuron causal edits confirm redundancy. No-edit Timestral
+inference is exact, while edited outputs change substantially. Replacing L0-719
+and/or L3-1299 activations in bare with their anti A-run trajectories gives
+NMSE `0.99358/0.98914/0.98895` versus bare `0.99368`; imposing them on p14
+worsens `1.23996` to `1.24534/1.32138/1.32425`. Clamping anti activations back
+to bare gives `0.002502/0.002675/0.002690` versus anti `0.002486`, while random
+neuron controls stay at `0.002486–0.002492`. Neuron 1299 therefore has a small
+selective causal contribution (`~7.6%` NMSE increase) but is neither sufficient
+nor a behavioral threshold; 719 has essentially no individual effect.
+
 ## Final verification and narrative freeze
 
 1. Run `uv run ruff check .`, `uv run ruff format --check .`, `uv run ty check`,

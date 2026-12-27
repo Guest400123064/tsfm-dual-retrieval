@@ -3,15 +3,13 @@
 from __future__ import annotations
 
 import argparse
-import json
-import time
 from pathlib import Path
 
 import numpy as np
 import torch
-import torch.nn.functional as F
 
 from retrieval.data import PATCH, band_grid, phase_grid, pure_tone_contexts
+from retrieval.io import read_json, write_json
 from retrieval.toy import (
     MIXERS,
     NOTCH5,
@@ -19,8 +17,8 @@ from retrieval.toy import (
     NOTCH8,
     NOTCH11,
     ToyForecaster,
-    sample_mixed_batch,
     sample_patch_normalized_motif_cycles,
+    train_mixed,
 )
 
 ARMS = {
@@ -88,7 +86,7 @@ def _train_one(
     ckpt_path = ckpt_dir / f"v2_{arm}_{mixer}_s{seed}.json"
     if ckpt_path.exists():
         print(f"cached {ckpt_path.name}")
-        return json.loads(ckpt_path.read_text())
+        return read_json(ckpt_path)
 
     torch.manual_seed(seed)
     np.random.seed(seed)
@@ -96,31 +94,8 @@ def _train_one(
 
     model = ToyForecaster(mixer=mixer, hidden_size=128, num_heads=4).to(device)
     n_params = sum(p.numel() for p in model.parameters())
-    opt = torch.optim.AdamW(model.parameters(), lr=3e-3, weight_decay=1e-4)
-    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=steps, eta_min=1e-4)
-
     target_band, notches = ARMS[arm]
-    t0 = time.time()
-    for _step in range(1, steps + 1):
-        xb, yb = sample_mixed_batch(
-            rng,
-            batch_size=batch_size,
-            n_patches=N_PATCHES,
-            notches=notches,
-            noise_std=0.25,
-            p_motif=0.35,
-            motif_ks=(2, 3, 4, 5, 6, 7),
-        )
-        xt = torch.from_numpy(xb).to(device)
-        yt = torch.from_numpy(yb).view(batch_size, N_PATCHES, PATCH).to(device)
-        pred = model(xt)
-        loss = F.mse_loss(pred, yt)
-        opt.zero_grad(set_to_none=True)
-        loss.backward()
-        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-        opt.step()
-        sched.step()
-    wall = time.time() - t0
+    wall = train_mixed(model, rng, steps, batch_size, N_PATCHES, notches, device)
 
     model.eval()
     tone_nmse: dict[str, float] = {}
@@ -144,8 +119,7 @@ def _train_one(
         "tone_nmse": tone_nmse,
         "motif_nmse": motif_nmse,
     }
-    ckpt_dir.mkdir(parents=True, exist_ok=True)
-    ckpt_path.write_text(json.dumps(result, indent=2) + "\n")
+    write_json(ckpt_path, result)
     tb_key = f"{target_band:.2f}"
     tr_key = f"{target_band + 0.25:.2f}"
     print(
@@ -257,8 +231,7 @@ def main() -> None:
         "summary": summary,
         "runs": runs,
     }
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(payload, indent=2) + "\n")
+    write_json(args.output, payload)
     print(f"wrote {args.output}")
 
 

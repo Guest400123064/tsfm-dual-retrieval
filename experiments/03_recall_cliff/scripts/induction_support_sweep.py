@@ -3,28 +3,15 @@
 from __future__ import annotations
 
 import argparse
-import json
-import sys
 from pathlib import Path
 
 import numpy as np
+from induction_sweep import HORIZON, LENGTH, MODELS, N_SEEDS, best_fixed, cell, nmse
+
+from retrieval import backends, checkpoint, motifs
+from retrieval.io import write_json
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / "src"))
-
-from induction_sweep import (  # noqa: E402
-    HORIZON,
-    LENGTH,
-    MODELS,
-    N_SEEDS,
-    best_fixed,
-    cell,
-    nmse,
-)
-
-from retrieval import backends, checkpoint, motifs  # noqa: E402
-
 PRIMARY = (0, 8, 13)
 SECONDARY = tuple(range(0, 14, 2))
 ARMS = ("induction", "supported", "supported_successor_swap")
@@ -137,8 +124,7 @@ def main(argv=None) -> int:
                     name: cell(errors),
                 }
 
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(output, indent=2) + "\n")
+    write_json(args.output, output)
     print(f"wrote {args.output}")
     return 0
 

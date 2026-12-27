@@ -3,55 +3,25 @@
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 
 import numpy as np
 
 from retrieval.backends import forecast, load_model
 from retrieval.data import PATCH, phase_grid
+from retrieval.data import standardize_rows as _unit_rows_ctx
+from retrieval.dither import adjacent_patch_difference as _adj_patch_diff
 from retrieval.dither import dither_forecast
+from retrieval.io import write_json
+from retrieval.metrics import nmse_stats as _nmse_stats
 from retrieval.motifs import motif
+from retrieval.probe import band_projection as _band_proj
 
 CONTEXT = 512
 HORIZON = PATCH
 N_SEEDS = 16
 SEED = 42
 AR_BURN_IN = 500
-
-
-def _nmse_stats(pred: np.ndarray, target: np.ndarray) -> dict[str, float]:
-    per_row = np.mean((pred - target) ** 2, axis=1) / np.mean(target**2, axis=1)
-    q25, med, q75 = np.percentile(per_row, [25, 50, 75])
-    return {"median": float(med), "q25": float(q25), "q75": float(q75)}
-
-
-def _unit_rows_ctx(x: np.ndarray, ctx_len: int | None = None) -> np.ndarray:
-    ref = x if ctx_len is None else x[:, :ctx_len]
-    mu = ref.mean(axis=1, keepdims=True)
-    sd = ref.std(axis=1, keepdims=True)
-    return (x - mu) / sd
-
-
-def _band_proj(y: np.ndarray, band: float) -> np.ndarray:
-    u = np.arange(y.shape[1], dtype=np.float64)
-    basis = np.stack(
-        [
-            np.cos(2.0 * np.pi * band * u / PATCH),
-            np.sin(2.0 * np.pi * band * u / PATCH),
-        ],
-        axis=1,
-    )
-    coef, *_ = np.linalg.lstsq(basis, y.T, rcond=None)
-    return (basis @ coef).T
-
-
-def _adj_patch_diff(x_ctx: np.ndarray) -> float:
-    patches = x_ctx.reshape(len(x_ctx), -1, PATCH)
-    diffs = patches[:, 1:, :] - patches[:, :-1, :]
-    rms_diff = np.sqrt(np.mean(diffs**2, axis=(1, 2)))
-    ctx_std = np.std(x_ctx, axis=1)
-    return float(np.median(rms_diff / np.maximum(ctx_std, 1e-8)))
 
 
 def _eval_harmonic(
@@ -135,7 +105,6 @@ def main() -> None:
         (ramp_1d / np.std(ramp_1d[:CONTEXT]))[None, :], (N_SEEDS, total)
     )
 
-    # Part A: Orthogonal-projection harmonic contagion + rescue
     print("running part A: harmonic contagion (orthogonal projection)")
     mix_b4_b7 = 0.7 * s_b4 + 0.3 * s_b7
     mix_b4_b15 = 0.7 * s_b4 + 0.3 * s_b15
@@ -198,7 +167,6 @@ def main() -> None:
         ),
     }
 
-    # Part B: Paired moment-matched noise (iid vs repK1 vs repK2) across 5 bases
     print("running part B: paired moment-matched noise")
     s_k4 = np.zeros((N_SEEDS, total))
     for i in range(N_SEEDS):
@@ -243,7 +211,6 @@ def main() -> None:
                 "repK2": _eval_noise(model, sig, eps * rp2_u),
             }
 
-    # Part C1: Cold-start basin width (with adj_patch_diff) + b=0.37 length sweep
     print("running part C1: cold-start basin width")
     basin_perts = {
         "iid": iid_base,
@@ -283,7 +250,6 @@ def main() -> None:
             ),
         }
 
-    # Part C2: Reversible parity-carrier dithering (scale_by_std=True) + ablations
     print("running part C2: reversible carrier dithering + ablations")
     dither_targets = {
         "repK1_white": rep1,
@@ -368,8 +334,7 @@ def main() -> None:
         "carrier_dither": carrier_dither,
         "dither_ablations": dither_ablations,
     }
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(payload, indent=2) + "\n")
+    write_json(args.output, payload)
     print(f"wrote {args.output}")
 
 

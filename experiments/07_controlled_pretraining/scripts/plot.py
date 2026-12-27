@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
 
+from retrieval.io import read_json
 from retrieval.plotting import TEXT_WIDTH, apply_style, save_figure
 
 MIXER_STYLES = {
@@ -26,12 +26,11 @@ def main() -> None:
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
 
-    data = json.loads(args.input.read_text())
+    data = read_json(args.input)
     summary = data["summary"]
     apply_style()
     fig, axes = plt.subplots(1, 3, figsize=(TEXT_WIDTH, 2.65), constrained_layout=True)
 
-    # Panel A: Carved copy-band NMSE across all 4 notches (b=5, 7, 8, 11)
     ax = axes[0]
     notch_specs = [
         ("notch5", "5.00", "b=5"),
@@ -60,7 +59,6 @@ def main() -> None:
     ax.set_ylabel("Median NMSE (3 seeds)")
     ax.set_title("A. Carved copy notch (4 arms)")
 
-    # Panel B: Carved notch profile for notch7 (b=5.5..9.5)
     ax = axes[1]
     bands_zoom = list(np.round(np.arange(5.5, 9.51, 0.25), 2))
     ax.axvspan(6.75, 7.5, color="#F2E6DF", alpha=0.75, zorder=0)
@@ -81,7 +79,6 @@ def main() -> None:
     ax.set_ylabel("Median NMSE")
     ax.set_title("B. Surgical notch [6.75, 7.5]")
 
-    # Panel C: Fixed L=16 OOV white motifs K=1..7 (median across all 4 arms x 3 seeds)
     ax = axes[2]
     ks = [1, 2, 3, 4, 5, 6, 7]
     for mkey, (label, color, ls, mk) in MIXER_STYLES.items():

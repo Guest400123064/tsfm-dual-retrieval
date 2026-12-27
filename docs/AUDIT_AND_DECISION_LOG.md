@@ -899,3 +899,40 @@ walkthrough reference before final paper drafting.
   `outputs/timestral_module_cells/` and
   `outputs/timestral_boundary_cells/`, and four-panel
   `figs/timestral_boundary_screen.png`; default Exp 10 `make` rebuilds them.
+
+
+## 26. Exp 10 Timestral Neuron 719/1299 Interventions — Small Selective Role, No Rectifier
+
+- **Design:** Directly edit the post-SwiGLU activations entering `w3` for
+  `L0-719` (persistent mismatch latch) and `L3-1299` (run-length accumulator) in
+  both symmetric branches. Sufficiency replaces the target neuron's 16 context
+  activations with its anti A-run trajectory (or imposes that trajectory on the
+  failing p14 context); necessity replaces the anti A-run values with bare
+  values. Random L0/L3 neurons provide matched controls.
+- **Interventions are active:** No-edit inference matches official forecast
+  exactly (`0.0` max absolute error). Edited predictions change by up to
+  `0.0446` (bare suff), `0.6146` (p14), and `0.0462` (anti clamp), while random
+  controls change far less (at most `0.0026`).
+- **Sufficiency fails for both neurons:** Bare median NMSE is `0.99368`.
+  Injecting the anti trajectory for 719/1299/both gives
+  `0.99358/0.98914/0.98895` (random controls `0.99368/0.99368/0.99368`).
+  Even the best combined effect is below 1% relative improvement, nowhere near
+  anti `0.00249`.
+- **Artificial run activation does not rescue p14:** p14 baseline is `1.23996`;
+  imposing the anti trajectory for 719/1299/both gives
+  `1.24534/1.32138/1.32425`. Neuron 1299 clearly changes predictions
+  (`0.606` max change) but makes performance worse, proving that a high scalar
+  run signal without the matching distributed state is not sufficient.
+- **Necessity is real but small for 1299:** Clamping anti activation back to
+  bare gives `0.002502/0.002675/0.002690` for 719/1299/both versus intact anti
+  `0.002486`. Random controls stay at `0.002486/0.002492/0.002492`. Thus 1299
+  has a small selective causal contribution (about `7.6%` NMSE increase), while
+  719 has essentially none and the pair does not approach bare failure.
+- **Interpretation:** Clean single-feature tuning does not imply a single-neuron
+  behavioral switch. Neuron 1299 is a redundant accumulator component with a
+  measurable but minor role; 719 is a clean readout-correlated latch with no
+  detectable individual necessity. The 2–3 patch behavioral threshold requires
+  the distributed population, not either neuron alone.
+- **Artifacts:** `outputs/timestral_neuron_interventions.json`, cached
+  predictions under `outputs/timestral_neuron_cells/`, and four-panel
+  `figs/timestral_neuron_interventions.png`; default Exp 10 `make` rebuilds them.

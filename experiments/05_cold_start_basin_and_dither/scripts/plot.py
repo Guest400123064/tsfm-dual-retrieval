@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
 
+from retrieval.io import read_json
 from retrieval.plotting import (
     ACCENT,
     INK,
@@ -24,7 +24,6 @@ def _plot_basin_and_contagion(data: dict, out_path: Path) -> None:
     apply_style()
     fig, axes = plt.subplots(1, 3, figsize=(TEXT_WIDTH, 2.55), constrained_layout=True)
 
-    # Panel A: Orthogonal subspace projection error (same metric across all bars)
     ax = axes[0]
     hc = data["harmonic_contagion"]
     groups = [
@@ -66,7 +65,6 @@ def _plot_basin_and_contagion(data: dict, out_path: Path) -> None:
     ax.set_title("A. Orthogonal harmonic contagion")
     ax.legend(loc="upper left", fontsize=6)
 
-    # Panel B: Cold-start basin vs adjacent-patch RMS divergence
     ax = axes[1]
     bw = data["basin_width"]
     amps = [0.01, 0.02, 0.05, 0.10, 0.20, 0.50]
@@ -95,7 +93,6 @@ def _plot_basin_and_contagion(data: dict, out_path: Path) -> None:
     ax.set_title("B. Cold-start basin collapse")
     ax.legend(loc="lower left", fontsize=5.8)
 
-    # Panel C: Context-length sweep for repK1 + 0.20*slow(b=0.37)
     ax = axes[2]
     ls_data = data["slow037_length_sweep"]
     ls = [2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 16]
@@ -119,7 +116,6 @@ def _plot_carrier_dither(data: dict, out_path: Path) -> None:
     apply_style()
     fig, axes = plt.subplots(1, 2, figsize=(TEXT_WIDTH, 2.6), constrained_layout=True)
 
-    # Panel A: DC (+1/-1) carrier across eps/std on 5 signals
     ax = axes[0]
     dc = data["carrier_dither"]["dc"]
     eps_vals = [0.0, 0.05, 0.10, 0.15, 0.30]
@@ -140,7 +136,6 @@ def _plot_carrier_dither(data: dict, out_path: Path) -> None:
     ax.set_title("A. Reversible DC (+1/−1) carrier dithering")
     ax.legend(loc="upper right", fontsize=6.0)
 
-    # Panel B: Carrier geometry & subtraction ablations at eps=0.30
     ax = axes[1]
     cd = data["carrier_dither"]
     ab = data["dither_ablations"]
@@ -182,7 +177,7 @@ def main() -> None:
     parser.add_argument("--output-dir", type=Path, required=True)
     args = parser.parse_args()
 
-    data = json.loads(args.input.read_text())
+    data = read_json(args.input)
     _plot_basin_and_contagion(data, args.output_dir / "basin_and_contagion.png")
     _plot_carrier_dither(data, args.output_dir / "carrier_dither.png")
 

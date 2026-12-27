@@ -4,19 +4,16 @@ from __future__ import annotations
 
 import argparse
 import gc
-import json
-import sys
 import time
 from pathlib import Path
 
 import numpy as np
 from induction_sweep import HORIZON, MODELS, N_SEEDS, build, cell, nmse
 
-HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / "src"))
+from retrieval import backends, checkpoint, motifs
+from retrieval.io import write_json
 
-from retrieval import backends, checkpoint, motifs  # noqa: E402
+HERE = Path(__file__).resolve().parent
 
 GRIDS = {
     "early_anchor": [(0, length) for length in (6, 8, 10, 12, 14, 16)],
@@ -79,8 +76,7 @@ def main(argv=None) -> int:
     for name in list(loaded):
         del loaded[name]
     gc.collect()
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(output, indent=2) + "\n")
+    write_json(args.output, output)
     print(f"wrote {args.output}")
     return 0
 

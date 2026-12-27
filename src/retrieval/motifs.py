@@ -85,6 +85,38 @@ def partial_cycle(
     return context, target
 
 
+def cycle_batch(
+    kind: str,
+    k: int,
+    seeds,
+    n_cycles: int = N_CYCLES,
+    n: int = PATCH,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Stack independently seeded motif cycles."""
+    cases = [cycle_sequence(kind, k, seed, n_cycles=n_cycles, n=n) for seed in seeds]
+    contexts, targets = zip(*cases, strict=True)
+    return (
+        np.stack(contexts).astype(np.float32),
+        np.stack(targets).astype(np.float32),
+    )
+
+
+def partial_cycle_batch(
+    k: int,
+    seeds,
+    length: int,
+    n: int = PATCH,
+    kind: str = "white",
+) -> tuple[np.ndarray, np.ndarray]:
+    """Stack paired partial cycles."""
+    cases = [partial_cycle(k, seed, length, n=n, kind=kind) for seed in seeds]
+    contexts, targets = zip(*cases, strict=True)
+    return (
+        np.stack(contexts).astype(np.float32),
+        np.stack(targets).astype(np.float32),
+    )
+
+
 def induction_battery(
     length: int,
     primary: int,

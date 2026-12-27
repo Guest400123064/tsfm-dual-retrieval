@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 
 import numpy as np
@@ -12,6 +11,7 @@ from sweep import cycle_cases, nmse_rows, prefix_inputs, provenance, repk1_cases
 from retrieval.backends import load_model
 from retrieval.checkpoint import cached_array
 from retrieval.data import PATCH
+from retrieval.io import write_json
 from retrieval.timesfm3_circuit import run_timesfm3
 
 KEY_HEADS = {"successor": (1, 7), "previous": (18, 0)}
@@ -38,8 +38,7 @@ def main(argv=None) -> int:
     }
 
     def save() -> None:
-        args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(json.dumps(result, indent=2) + "\n")
+        write_json(args.output, result)
 
     def predict(name: str, x, **kwargs) -> np.ndarray:
         return cached_array(

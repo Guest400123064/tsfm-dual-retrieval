@@ -4,20 +4,18 @@ from __future__ import annotations
 
 import argparse
 import gc
-import json
-import sys
 import time
 from pathlib import Path
 
 import numpy as np
 
+from retrieval import backends, data
+from retrieval.io import write_json
+from retrieval.metrics import nmse_rows
+
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / "src"))
 
-from retrieval import backends, data  # noqa: E402
-
-BANDS = np.round(np.arange(0.25, 15.01, 0.25), 2)
+BANDS = data.band_grid()
 PHASES = data.phase_grid()
 CONTEXT = 512
 HORIZON = 32
@@ -31,9 +29,7 @@ def score(prediction: np.ndarray, target: np.ndarray) -> list[dict]:
     target = target.reshape(shape)
     cells = []
     for i, band in enumerate(BANDS):
-        error = np.mean((prediction[i] - target[i]) ** 2, axis=-1) / np.mean(
-            target[i] ** 2, axis=-1
-        )
+        error = nmse_rows(prediction[i], target[i])
         cells.append(
             {
                 "b": float(band),
@@ -110,8 +106,7 @@ def main(argv=None) -> int:
         del model
         gc.collect()
 
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(output, indent=2) + "\n")
+    write_json(args.output, output)
     forecasts = args.output.with_name("forecasts.npz")
     np.savez_compressed(forecasts, target=y, bands=BANDS, **predictions)
     print(f"wrote {args.output}")

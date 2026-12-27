@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 
 import numpy as np
@@ -12,11 +11,9 @@ from timestral_circuit_attribution import capture_modules, load_cached
 
 from retrieval.backends import forecast, load_model
 from retrieval.checkpoint import cached_array
+from retrieval.geometry import unit
+from retrieval.io import read_json, write_json
 from retrieval.motifs import motif
-
-
-def unit(x: np.ndarray) -> np.ndarray:
-    return x / np.maximum(np.linalg.norm(x, axis=-1, keepdims=True), 1e-30)
 
 
 def make_conditions(bare: np.ndarray, seed: int) -> dict[str, np.ndarray]:
@@ -55,9 +52,7 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
     cache = args.output.parent / "timestral_boundary_cells"
     module_cache = args.output.parent / "timestral_module_cells"
-    attribution = json.loads(
-        (args.output.parent / "timestral_circuit_attribution.json").read_text()
-    )
+    attribution = read_json(args.output.parent / "timestral_circuit_attribution.json")
     model = load_model("timestral")
     bare, target = repk1_cases(range(92_000, 92_016))
     conditions = make_conditions(bare, 92_000)
@@ -150,8 +145,7 @@ def main(argv=None) -> int:
             )
     result["direction"] = direction
     result["top_neurons"] = top_neurons
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(result, indent=2) + "\n")
+    write_json(args.output, result)
     print("wrote", args.output, flush=True)
     return 0
 

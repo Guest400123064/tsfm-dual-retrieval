@@ -36,6 +36,14 @@ def project(x: np.ndarray, b: float, k: int = PATCH) -> complex:
     return complex(coef[0], -coef[1])
 
 
+def band_projection(x: np.ndarray, b: float, k: int = PATCH) -> np.ndarray:
+    """Project each row onto the cosine/sine subspace for one band."""
+    x = np.asarray(x, dtype=np.float64)
+    basis = band_basis(x.shape[1], b, k)
+    coef = np.linalg.lstsq(basis, x.T, rcond=None)[0]
+    return (basis @ coef).T
+
+
 def ls_continuation(
     x: np.ndarray, bands: Sequence[float], horizon: int = PATCH
 ) -> np.ndarray:

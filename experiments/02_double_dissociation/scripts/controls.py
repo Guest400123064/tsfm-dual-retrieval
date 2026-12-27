@@ -15,18 +15,15 @@ from __future__ import annotations
 
 import argparse
 import gc
-import json
-import sys
 import time
 from pathlib import Path
 
-import numpy as np
+from retrieval import backends, checkpoint, motifs
+from retrieval.io import write_json
+from retrieval.metrics import error_cell as cell
+from retrieval.metrics import nmse_rows as nmse
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / "src"))
-
-from retrieval import backends, checkpoint, motifs  # noqa: E402
 
 HORIZON = 32
 PATCHES_A = 96  # fixed context length for control A
@@ -35,31 +32,9 @@ CYCLES_B = (3, 16, 64)
 N_SEEDS = 64
 
 
-def nmse(prediction: np.ndarray, target: np.ndarray) -> np.ndarray:
-    return ((prediction - target) ** 2).mean(axis=1) / (target**2).mean(axis=1)
-
-
-def cell(error: np.ndarray) -> dict:
-    return {
-        "nmse_median": float(np.median(error)),
-        "nmse_q25": float(np.percentile(error, 25)),
-        "nmse_q75": float(np.percentile(error, 75)),
-        "nmse": error.tolist(),
-    }
-
-
-def build(kind: str, k: int, n_cycles: int) -> tuple[np.ndarray, np.ndarray]:
-    contexts, targets = [], []
-    for seed_idx in range(N_SEEDS):
-        context, target = motifs.cycle_sequence(
-            kind,
-            k,
-            seed=motifs.sequence_seed(kind, k, seed_idx),
-            n_cycles=n_cycles,
-        )
-        contexts.append(context)
-        targets.append(target)
-    return np.stack(contexts), np.stack(targets)
+def build(kind: str, k: int, n_cycles: int):
+    seeds = [motifs.sequence_seed(kind, k, seed) for seed in range(N_SEEDS)]
+    return motifs.cycle_batch(kind, k, seeds, n_cycles=n_cycles)
 
 
 def run(cells: list[tuple[str, str, int, int]], args) -> dict:
@@ -118,8 +93,7 @@ def main(argv=None) -> int:
         "fixed_length": run(cells_a, args),
         "k1_cycles": run(cells_b, args),
     }
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(output, indent=2) + "\n")
+    write_json(args.output, output)
     print(f"wrote {args.output}")
     return 0
 

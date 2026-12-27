@@ -8,29 +8,21 @@ L = 8 and L = LCM+1 (Pair A) so a broken backend fails here.
 
 from __future__ import annotations
 
-import json
-import sys
 from pathlib import Path
 
 import numpy as np
 
-HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / "src"))
+from retrieval import backends, data, motifs
+from retrieval.io import write_json
+from retrieval.metrics import nmse_rows
 
-from retrieval import backends, data, motifs  # noqa: E402
+HERE = Path(__file__).resolve().parent
 
 PATCH = data.PATCH
 PAIRS = {
     "pairA": {"bands": (2 + 1 / 3, 3 + 1 / 5), "periods": (3, 5)},
     "pairB": {"bands": (2 + 1 / 4, 3 + 1 / 5), "periods": (4, 5)},
 }
-
-
-def nmse(prediction: np.ndarray, target: np.ndarray) -> float:
-    return float(
-        ((prediction - target) ** 2).mean(axis=1).sum() / (target**2).mean(axis=1).sum()
-    )
 
 
 def check_periodicity(name: str, bands: tuple[float, float], lcm: int) -> dict:
@@ -55,7 +47,7 @@ def check_oracle(name: str, bands: tuple[float, float], lcm: int) -> dict:
     out = {}
     for length, expect_exact in ((lcm + 1, True), (lcm, False)):
         x, y = data.multitone_contexts(bands, phases, context=length * PATCH)
-        error = nmse(np.stack([motifs.oracle_nn(c) for c in x]), y)
+        error = float(nmse_rows(np.stack([motifs.oracle_nn(c) for c in x]), y).sum())
         if expect_exact:
             assert error < 1e-8, f"{name}: oracle not exact at L={length}"
         else:
@@ -83,14 +75,12 @@ def main() -> int:
         for name in ("timestral", "ciproto"):
             model = backends.load_model(name, x.shape[1], batch=16)
             prediction = backends.forecast(name, model, x, batch=16, horizon=PATCH)
-            result["pairA"].setdefault("model_forward", {})[f"{name}_L{length}"] = nmse(
-                prediction, y
-            )
-            print(f"pairA L={length} {name}: NMSE {nmse(prediction, y):.4f}")
+            error = float(nmse_rows(prediction, y).sum())
+            result["pairA"].setdefault("model_forward", {})[f"{name}_L{length}"] = error
+            print(f"pairA L={length} {name}: NMSE {error:.4f}")
 
     output = HERE.parent / "outputs/smoke.json"
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(json.dumps(result, indent=2) + "\n")
+    write_json(output, result)
     print(f"wrote {output}")
     return 0
 

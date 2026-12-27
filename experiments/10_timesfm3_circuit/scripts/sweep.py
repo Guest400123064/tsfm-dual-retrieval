@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import importlib.metadata
-import json
 from pathlib import Path
 
 import numpy as np
@@ -13,6 +12,9 @@ import torch
 from retrieval.backends import TIMESFM3_ID, forecast, load_model
 from retrieval.checkpoint import cached_array
 from retrieval.data import PATCH
+from retrieval.dither import prefix_anchor
+from retrieval.io import write_json
+from retrieval.metrics import error_stats, nmse_rows
 from retrieval.motifs import motif, partial_cycle, supported_induction_battery
 from retrieval.timesfm3_circuit import attention_scores, run_timesfm3
 
@@ -23,17 +25,8 @@ N_HEADS = 16
 HEADS = tuple((layer, head) for layer in range(N_LAYERS) for head in range(N_HEADS))
 
 
-def nmse_rows(prediction: np.ndarray, target: np.ndarray) -> np.ndarray:
-    return np.mean((prediction - target) ** 2, axis=1) / np.mean(target**2, axis=1)
-
-
 def stats(errors: np.ndarray) -> dict[str, float | list[float]]:
-    return {
-        "median": float(np.median(errors)),
-        "q25": float(np.quantile(errors, 0.25)),
-        "q75": float(np.quantile(errors, 0.75)),
-        "values": np.asarray(errors, dtype=float).tolist(),
-    }
+    return error_stats(errors, values=True)
 
 
 def cycle_cases(seeds: range) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
@@ -71,14 +64,20 @@ def repk1_cases(seeds: range) -> tuple[np.ndarray, np.ndarray]:
     return np.tile(patches, (1, LENGTH)).astype(np.float32), patches.astype(np.float32)
 
 
+def random_prefix_cases(seed: int, n: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    bare, target = repk1_cases(range(seed, seed + n))
+    random_prefix = np.stack(
+        [
+            motif("white", np.random.default_rng(s + 800_000))
+            for s in range(seed, seed + n)
+        ]
+    )
+    random = np.concatenate([random_prefix, bare], axis=1).astype(np.float32)
+    return bare, random, target
+
+
 def prefix_inputs(x: np.ndarray, kind: str) -> np.ndarray:
-    if kind == "neg_first":
-        prefix = 2.0 * x.mean(axis=1, keepdims=True) - x[:, :PATCH]
-    elif kind == "zero":
-        prefix = np.zeros((len(x), PATCH), dtype=np.float32)
-    else:
-        raise ValueError(kind)
-    return np.concatenate([prefix, x], axis=1).astype(np.float32)
+    return prefix_anchor(x, kind=kind)
 
 
 def provenance() -> dict[str, str]:
@@ -87,21 +86,17 @@ def provenance() -> dict[str, str]:
         "torch": torch.__version__,
         "timesfm": importlib.metadata.version("timesfm"),
     }
-    try:
-        from huggingface_hub import scan_cache_dir
+    from huggingface_hub import scan_cache_dir
 
-        repos = scan_cache_dir().repos
-        repo = next(repo for repo in repos if repo.repo_id == TIMESFM3_ID)
-        revision = max(repo.revisions, key=lambda item: item.last_modified)
-        result["revision"] = revision.commit_hash
-    except (ImportError, StopIteration):
-        result["revision"] = "unresolved"
+    repos = scan_cache_dir().repos
+    repo = next(repo for repo in repos if repo.repo_id == TIMESFM3_ID)
+    revision = max(repo.revisions, key=lambda item: item.last_modified)
+    result["revision"] = revision.commit_hash
     return result
 
 
 def save(output: Path, result: dict) -> None:
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(json.dumps(result, indent=2) + "\n")
+    write_json(output, result)
 
 
 def main(argv=None) -> int:

@@ -98,6 +98,15 @@ def dither_forecast(
     return (pred_dithered - subtract_sign * eps * scale * c_hor).astype(np.float32)
 
 
+def adjacent_patch_difference(x: np.ndarray, patch: int = PATCH) -> float:
+    """Return median adjacent-patch RMS change relative to context scale."""
+    patches = x.reshape(len(x), -1, patch)
+    differences = np.diff(patches, axis=1)
+    rms = np.sqrt(np.mean(differences**2, axis=(1, 2)))
+    scale = np.std(x, axis=1)
+    return float(np.median(rms / np.maximum(scale, 1e-8)))
+
+
 def adjacent_patch_cosine(x: np.ndarray, patch: int = PATCH) -> np.ndarray:
     """Mean cosine similarity between adjacent patches after context centering."""
     x = np.asarray(x, dtype=np.float64)
@@ -151,25 +160,18 @@ def gated_dither_forecast(
     return out, triggered
 
 
-def prefix_anchor_forecast(
-    predict_fn: Callable[[np.ndarray], np.ndarray],
+def prefix_anchor(
     x: np.ndarray,
     kind: str = "neg_first",
     patch: int = PATCH,
     n_prefix: int | None = None,
     ratio: float = 0.0,
 ) -> np.ndarray:
-    """Prepend synthetic ``<BOS>`` patch(es) to break zero-IDF without subtraction.
+    """Prepend synthetic patches that break zero-IDF without subtraction.
 
-    - ``"neg_first"`` (default): reflects the first patch around the context
-      mean (``2*mu - p_1``), preserving global mean/variance while giving
-      maximal anti-phase contrast (``cos = -1``) against identical patches.
-    - ``"zero"``: prepends zero patch(es) (control).
-    - ``"position_placebo"``: uses ordinary copies of the first patch except
-      for one anti-phase anchor at the nearest prefix position. This matches
-      the length and anchor position of ``"neg_first"`` with the same count.
-    - ``n_prefix`` or ``ratio`` (e.g. ``1/32``): scales prefix count with
-      context length ``L`` (``max(1, round(L * ratio))``).
+    ``neg_first`` reflects the first patch around the context mean. The
+    position placebo keeps the same length and nearest anchor position but
+    fills earlier prefix positions with ordinary copies of the first patch.
     """
     x = np.asarray(x, dtype=np.float32)
     if x.ndim != 2 or x.shape[1] < patch or x.shape[1] % patch != 0:
@@ -190,10 +192,23 @@ def prefix_anchor_forecast(
         raise ValueError(f"unknown prefix kind: {kind}")
     if kind == "position_placebo" and n_prefix > 1:
         fillers = np.tile(x[:, :patch], (1, n_prefix - 1))
-        pref = np.concatenate([fillers, one], axis=1)
+        prefix = np.concatenate([fillers, one], axis=1)
     else:
-        pref = np.tile(one, (1, n_prefix)) if n_prefix > 1 else one
-    return np.asarray(predict_fn(np.concatenate([pref, x], axis=1)), dtype=np.float32)
+        prefix = np.tile(one, (1, n_prefix)) if n_prefix > 1 else one
+    return np.concatenate([prefix, x], axis=1).astype(np.float32)
+
+
+def prefix_anchor_forecast(
+    predict_fn: Callable[[np.ndarray], np.ndarray],
+    x: np.ndarray,
+    kind: str = "neg_first",
+    patch: int = PATCH,
+    n_prefix: int | None = None,
+    ratio: float = 0.0,
+) -> np.ndarray:
+    """Forecast after prepending a synthetic symmetry-breaking anchor."""
+    augmented = prefix_anchor(x, kind, patch, n_prefix, ratio)
+    return np.asarray(predict_fn(augmented), dtype=np.float32)
 
 
 def gated_prefix_anchor_forecast(

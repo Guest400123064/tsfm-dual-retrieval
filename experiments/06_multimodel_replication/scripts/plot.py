@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
 
+from retrieval.io import read_json
 from retrieval.plotting import (
     ACCENT,
     INK,
@@ -28,14 +28,9 @@ def _plot_multimodel_dissociation(data: dict, out_path: Path) -> None:
     apply_style()
     fig, axes = plt.subplots(1, 3, figsize=(TEXT_WIDTH, 2.55), constrained_layout=True)
 
-    exp02_prev = json.loads(
-        (ROOT / "02_double_dissociation/outputs/sweep.json").read_text()
-    )
-    exp03_prev = json.loads(
-        (ROOT / "03_recall_cliff/outputs/motif_sweep.json").read_text()
-    )
+    exp02_prev = read_json(ROOT / "02_double_dissociation/outputs/sweep.json")
+    exp03_prev = read_json(ROOT / "03_recall_cliff/outputs/motif_sweep.json")
 
-    # Panel A: 4-model white OOV motif dissociation (K=1..32)
     ax = axes[0]
     ks = [1, 2, 4, 8, 16, 32]
     for mname, marker in (
@@ -69,7 +64,6 @@ def _plot_multimodel_dissociation(data: dict, out_path: Path) -> None:
     ax.set_title("A. 4-model dissociation")
     ax.legend(loc="center right", fontsize=5.6)
 
-    # Panel B: 4-model M=8 recall cliff (L = 6..12)
     ax = axes[1]
     ls = [6, 7, 8, 9, 10, 12]
     for mname, marker in (
@@ -104,7 +98,6 @@ def _plot_multimodel_dissociation(data: dict, out_path: Path) -> None:
     ax.set_ylabel("Median NMSE")
     ax.set_title("B. Exact $L=M+1$ 1-gram cliff")
 
-    # Panel C: TimesFM 3.0 exact Prop. 1 masking (copy vs rotation)
     ax = axes[2]
     s = data["exp01_timesfm3"]["summary"]
     conds = ["L16", "L1", "diag"]
@@ -135,12 +128,9 @@ def _plot_timesfm3_basin_dither(data: dict, out_path: Path) -> None:
     apply_style()
     fig, axes = plt.subplots(1, 3, figsize=(TEXT_WIDTH, 2.55), constrained_layout=True)
 
-    exp05_tim = json.loads(
-        (ROOT / "05_cold_start_basin_and_dither/outputs/sweep.json").read_text()
-    )
+    exp05_tim = read_json(ROOT / "05_cold_start_basin_and_dither/outputs/sweep.json")
     e5 = data["exp05_timesfm3"]
 
-    # Panel A: Orthogonal harmonic contagion on TimesFM 3.0
     ax = axes[0]
     hc = e5["harmonic_contagion"]
     groups = [
@@ -181,7 +171,6 @@ def _plot_timesfm3_basin_dither(data: dict, out_path: Path) -> None:
     ax.set_title("A. TimesFM 3.0 contagion")
     ax.legend(loc="upper left", fontsize=5.8)
 
-    # Panel B: Basin width comparison (Timestral vs TimesFM 3.0)
     ax = axes[1]
     t_amps = [0.02, 0.05, 0.10, 0.20, 0.50]
     f_amps = [0.10, 0.20, 0.50, 0.80, 1.00, 1.50]
@@ -239,7 +228,6 @@ def _plot_timesfm3_basin_dither(data: dict, out_path: Path) -> None:
     ax.set_title("B. 5–10× wider basin")
     ax.legend(loc="lower left", fontsize=5.4)
 
-    # Panel C: TimesFM 3.0 parity-carrier dithering (per-row rand)
     ax = axes[2]
     rd = e5["carrier_dither"]["rand"]
     eps_vals = [0.0, 0.5, 0.8, 1.0, 1.5]
@@ -269,7 +257,7 @@ def main() -> None:
     parser.add_argument("--output-dir", type=Path, required=True)
     args = parser.parse_args()
 
-    data = json.loads(args.input.read_text())
+    data = read_json(args.input)
     _plot_multimodel_dissociation(data, args.output_dir / "multimodel_dissociation.png")
     _plot_timesfm3_basin_dither(data, args.output_dir / "timesfm3_basin_dither.png")
 

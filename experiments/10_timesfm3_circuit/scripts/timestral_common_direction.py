@@ -3,35 +3,31 @@
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 
 import numpy as np
-from sweep import nmse_rows, prefix_inputs, provenance, repk1_cases, stats
+from sweep import (
+    nmse_rows,
+    prefix_inputs,
+    provenance,
+    random_prefix_cases,
+    stats,
+)
 
 from retrieval.backends import forecast, load_model
 from retrieval.checkpoint import cached_array
-from retrieval.motifs import motif
+from retrieval.geometry import direction_metrics, unit
+from retrieval.io import write_json
 
 
-def cases(seed: int, n: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    bare, target = repk1_cases(range(seed, seed + n))
-    random_prefix = np.stack(
-        [
-            motif("white", np.random.default_rng(s + 800_000))
-            for s in range(seed, seed + n)
-        ]
-    )
-    random = np.concatenate([random_prefix, bare], axis=1).astype(np.float32)
-    return bare, random, target
-
-
-def unit(x: np.ndarray) -> np.ndarray:
-    return x / np.maximum(np.linalg.norm(x, axis=-1, keepdims=True), 1e-30)
-
-
-def run_timestral(model, x: np.ndarray, residual_add=None, trace: bool = False):
-    """Run symmetric Timestral inference with branch-specific residual additions."""
+def run_timestral(
+    model,
+    x: np.ndarray,
+    residual_add=None,
+    neuron_edits=None,
+    trace: bool = False,
+):
+    """Run symmetric Timestral inference with residual and neuron interventions."""
     x = np.asarray(x, dtype=np.float32)
     core = model.model
     transformer = core.transformer
@@ -73,6 +69,36 @@ def run_timestral(model, x: np.ndarray, residual_add=None, trace: bool = False):
             return edited
 
         handles.append(layer.register_forward_hook(block_hook))
+        layer_edits = {
+            neuron: np.asarray(values, dtype=np.float32)
+            for (edit_layer, neuron), values in (neuron_edits or {}).items()
+            if edit_layer == index
+        }
+        if layer_edits:
+            for values in layer_edits.values():
+                if (
+                    values.ndim != 3
+                    or values.shape[0] != 2
+                    or values.shape[1] not in (1, len(x))
+                    or values.shape[2] != n_context
+                ):
+                    raise ValueError(
+                        "neuron edits must be (2, 1|batch, context) per neuron"
+                    )
+
+            def neuron_hook(_module, args, edits=layer_edits):
+                call = calls[0]
+                if not 0 <= call < 2:
+                    raise RuntimeError(f"unexpected Timestral forward call {call}")
+                value = args[0].clone()
+                for neuron, values in edits.items():
+                    replacement = values[call]
+                    if replacement.shape[0] == 1:
+                        replacement = np.repeat(replacement, len(x), axis=0)
+                    value[:, :n_context, neuron] = value.new_tensor(replacement)
+                return (value,)
+
+            handles.append(layer.mlp.w3.register_forward_pre_hook(neuron_hook))
     try:
         prediction = forecast("timestral", model, x, batch=len(x), horizon=32)
     finally:
@@ -90,18 +116,6 @@ def run_timestral(model, x: np.ndarray, residual_add=None, trace: bool = False):
 def aligned_branch(trace: np.ndarray, branch: int, prefix: bool) -> np.ndarray:
     selected = slice(1, 17) if prefix else slice(0, 16)
     return trace[branch, :, :, selected]
-
-
-def direction_metrics(delta: np.ndarray):
-    directions = unit(delta)
-    summed = directions.sum(axis=1)
-    batch = delta.shape[1]
-    pairwise = (np.sum(summed**2, axis=-1) - batch) / (batch * (batch - 1))
-    common = delta.mean(axis=1)
-    energy = np.sum(common**2, axis=-1) / np.maximum(
-        np.mean(np.sum(delta**2, axis=-1), axis=1), 1e-30
-    )
-    return pairwise, energy, np.sqrt(np.mean(common**2, axis=-1))
 
 
 def main(argv=None) -> int:
@@ -141,8 +155,7 @@ def main(argv=None) -> int:
     }
 
     def save() -> None:
-        args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(json.dumps(result, indent=2) + "\n")
+        write_json(args.output, result)
 
     print("loading Timestral", flush=True)
     model = load_model("timestral")
@@ -150,7 +163,7 @@ def main(argv=None) -> int:
     inputs = {}
     eval_target = np.empty(0, dtype=np.float32)
     for split, seed in (("train", 91_000), ("eval", 92_000)):
-        bare, random, target = cases(seed, 16)
+        bare, random, target = random_prefix_cases(seed, 16)
         inputs[split] = {
             "bare": bare,
             "random": random,

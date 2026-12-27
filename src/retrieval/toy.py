@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import time
 from collections.abc import Sequence
 from typing import cast
 
@@ -202,6 +203,42 @@ class ToyForecaster(nn.Module):
         return self.head(z)
 
 
+def train_mixed(
+    model: ToyForecaster,
+    rng: np.random.Generator,
+    steps: int,
+    batch_size: int,
+    n_patches: int,
+    notches: Sequence[tuple[float, float]],
+    device: torch.device,
+) -> float:
+    """Train on the shared notched tone/motif corpus and return wall seconds."""
+    optimizer = torch.optim.AdamW(model.parameters(), lr=3e-3, weight_decay=1e-4)
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(
+        optimizer, T_max=steps, eta_min=1e-4
+    )
+    started = time.time()
+    for _ in range(steps):
+        x, y = sample_mixed_batch(
+            rng,
+            batch_size=batch_size,
+            n_patches=n_patches,
+            notches=notches,
+            noise_std=0.25,
+            p_motif=0.35,
+            motif_ks=(2, 3, 4, 5, 6, 7),
+        )
+        x = torch.from_numpy(x).to(device)
+        y = torch.from_numpy(y).view(batch_size, n_patches, PATCH).to(device)
+        loss = F.mse_loss(model(x), y)
+        optimizer.zero_grad(set_to_none=True)
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+        optimizer.step()
+        scheduler.step()
+    return time.time() - started
+
+
 def _in_notches(b: np.ndarray, notches: Sequence[tuple[float, float]]) -> np.ndarray:
     mask = np.zeros(b.shape, dtype=bool)
     for lo, hi in notches:
@@ -240,7 +277,6 @@ def sample_patch_normalized_motif_cycles(
     """
     n_total = n_patches + 1
     k_max = max(k_values)
-    # Draw (n_rows, k_max, patch) and normalize every individual patch.
     raw = rng.standard_normal((n_rows, k_max, patch))
     raw = raw - raw.mean(axis=-1, keepdims=True)
     rms = np.sqrt(np.mean(raw**2, axis=-1, keepdims=True))

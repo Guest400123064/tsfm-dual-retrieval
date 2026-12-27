@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import gc
-import json
 import math
 from pathlib import Path
 
@@ -13,6 +12,8 @@ import numpy as np
 from retrieval.backends import MODEL_IDS, forecast, load_model
 from retrieval.checkpoint import cached_array
 from retrieval.data import PATCH
+from retrieval.io import write_json
+from retrieval.metrics import nmse_stats
 
 CONTEXT = 512
 HORIZON = PATCH
@@ -69,16 +70,11 @@ def _windows(m: int, beta: float) -> tuple[np.ndarray, np.ndarray]:
 
 
 def _nmse_stats(pred: np.ndarray, target: np.ndarray) -> dict[str, float]:
-    pred = np.asarray(pred, dtype=np.float64)
-    target = np.asarray(target, dtype=np.float64)
-    per_row = np.mean((pred - target) ** 2, axis=1) / np.mean(target**2, axis=1)
-    q25, med, q75 = np.percentile(per_row, [25, 50, 75])
-    return {
-        "median": float(med),
-        "q25": float(q25),
-        "q75": float(q75),
-        "mean": float(np.mean(per_row)),
-    }
+    return nmse_stats(
+        np.asarray(pred, dtype=np.float64),
+        np.asarray(target, dtype=np.float64),
+        mean=True,
+    )
 
 
 def _phase_map_diagnostics(m: int, beta: float) -> dict[str, float]:
@@ -301,8 +297,7 @@ def main() -> None:
         del model
         gc.collect()
 
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(output, indent=2) + "\n")
+    write_json(args.output, output)
     print(f"wrote {args.output}")
 
 

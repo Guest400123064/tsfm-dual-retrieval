@@ -3,16 +3,21 @@
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 
 import numpy as np
-from sweep import nmse_rows, prefix_inputs, provenance, repk1_cases, stats
+from sweep import (
+    nmse_rows,
+    prefix_inputs,
+    provenance,
+    random_prefix_cases,
+    stats,
+)
 
 from retrieval.backends import load_model
 from retrieval.data import PATCH
 from retrieval.geometry import trajectory_metrics
-from retrieval.motifs import motif
+from retrieval.io import write_json
 from retrieval.timesfm3_circuit import run_timesfm3
 
 REPRESENTATIONS = ("residual", "q", "k", "v", "q_rope", "k_rope")
@@ -55,23 +60,16 @@ def main(argv=None) -> int:
     }
 
     def save() -> None:
-        args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(json.dumps(result, indent=2) + "\n")
+        write_json(args.output, result)
 
     print("loading TimesFM 3.0", flush=True)
     model = load_model("timesfm3")
-    bare_x, target = repk1_cases(range(91_000, 91_000 + args.n_eval))
-    random_prefix = np.stack(
-        [
-            motif("white", np.random.default_rng(seed + 800_000))
-            for seed in range(91_000, 91_000 + args.n_eval)
-        ]
-    )
+    bare_x, random, target = random_prefix_cases(91_000, args.n_eval)
     inputs = {
         "bare": bare_x,
         "anti_phase": prefix_inputs(bare_x, "neg_first"),
         "zero": prefix_inputs(bare_x, "zero"),
-        "random": np.concatenate([random_prefix, bare_x], axis=1).astype(np.float32),
+        "random": random,
     }
     bare_representations = None
     for arm, x in inputs.items():

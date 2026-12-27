@@ -4,20 +4,18 @@ from __future__ import annotations
 
 import argparse
 import gc
-import json
-import sys
 import time
 from pathlib import Path
 
 import numpy as np
 
+from retrieval import backends, checkpoint, data, probe
+from retrieval.io import write_json
+from retrieval.metrics import nmse_rows
+
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / "src"))
 
-from retrieval import backends, checkpoint, data, probe  # noqa: E402
-
-BANDS = np.round(np.arange(0.25, 15.01, 0.25), 2)
+BANDS = data.band_grid()
 PHASES = data.phase_grid()
 HORIZON = 32
 L_GRID = (1, 2, 4, 8, 16)
@@ -35,9 +33,7 @@ def score(prediction: np.ndarray, target: np.ndarray) -> list[dict]:
     target = target.reshape(len(BANDS), len(PHASES), HORIZON)
     cells = []
     for i, band in enumerate(BANDS):
-        error = np.mean((prediction[i] - target[i]) ** 2, axis=-1) / np.mean(
-            target[i] ** 2, axis=-1
-        )
+        error = nmse_rows(prediction[i], target[i])
         gains = np.asarray(
             [
                 probe.khat(prediction[i, k], target[i, k], band)
@@ -156,8 +152,7 @@ def main(argv=None) -> int:
         }
         print(f"{name}: {mean_nmse}", flush=True)
 
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(output, indent=2) + "\n")
+    write_json(args.output, output)
     forecasts = args.output.with_name("forecasts.npz")
     np.savez_compressed(forecasts, bands=BANDS, **predictions)
     print(f"wrote {args.output}")
