@@ -1,18 +1,21 @@
-# Experiment 09 — iso-spectral circle-map phase-modulation ceiling
+# Experiment 09 — near-iso-spectral circle-map phase-modulation probe
 
 ## TLDR
 
-On a near-iso-spectral circle map (`96.3–99.998%` of power on carrier), all
-four patched TSFMs beat the local constant-frequency ceiling and infer the
-nonlinear latent phase-velocity map, but none matches the harmonic-map oracle.
-`Timestral-209M` and `TimesFM 3.0` stay near their `m=0` floor; `Chronos-2`
-stays at its `~7e-4` carrier floor and meets the local ceiling on the weakest
-modulation (`m=3, beta=0.15`).
+On a carrier-dominant circle map (`96.3–99.998%` of power on carrier), the four
+patched TSFMs beat local constant-frequency extrapolation in **35/36** model
+cells by **1.309–123×**, but none matches the harmonic-map oracle. This is a
+positive capability boundary: smooth multi-harmonic extrapolation can explain
+the result, so it does **not** show that the models identify the latent
+nonlinear phase map. `Timestral-209M` and `TimesFM 3.0` stay near their `m=0`
+floor; `Chronos-2` stays at its `~7e-4` carrier floor and is the one exception
+on the weakest modulation (`m=3, beta=0.15`).
 
 ## What it does
 
-Tests nonlinear phase-map inference versus constant-frequency extrapolation
-while carrier power stays locked.
+Tests whether nonlinear phase modulation defeats local constant-frequency
+extrapolation while carrier power stays concentrated. Beating that baseline
+does not distinguish latent phase-map inference from harmonic extrapolation.
 
 - **Generator** (`scripts/sweep.py`): constant-envelope oscillator sampled
   each step (companion `tsfm-freq-bias` form),
@@ -74,7 +77,7 @@ fixed-carrier LS fails because nonlinearity shifts realized frequency from
   beta=0.45` and `50–700x` above at `m=2..3, beta=0.45`. Errors generally grow
   with `m` and `beta`; Timestral/TimesFM 3.0 lead, Chronos-2 trails.
 
-![circle_map_ceiling](figs/circle_map_ceiling.png)
+![Near-iso-spectral circle map capability probe](figs/circle_map_ceiling.png)
 
 ## How to run
 

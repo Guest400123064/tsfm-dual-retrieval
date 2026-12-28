@@ -46,8 +46,9 @@ walkthrough reference before final paper drafting.
 - **Gap 1 (bug in `walk` motif caught by clean-context audit #1):** Original
   `walk` construction took cumulative sums without linear detrending, leaving a
   random ramp that inflated Timestral `K=1` NMSE to `1.82` for the wrong reason.
-- **Fix:** Added OLS linear detrending in `src/retrieval/motifs.py` + unit test
-  `test_walk_is_detrended`, and re-swept `walk` (corrected `K=1`: `1.108`).
+- **Fix:** Added OLS linear detrending in `src/retrieval/motifs.py`; the current
+  `test_motif_normalization_and_detrending` regression test covers it. Re-swept
+  `walk` (corrected `K=1`: `1.108`).
 - **Gap 2 (context-length & cycle-count confounds):** In the main sweep,
   context length grows as `3K` patches, confounding `K` with long-context decay
   for `ci-proto`; and `K=1` had only 3 cycles.
@@ -124,7 +125,8 @@ walkthrough reference before final paper drafting.
        `phase_grid(16)` alignment with Exp 00–03, stationary `ar1_0.95` with
        500-step burn-in (reported honestly instead of omitted), model-level
        `no_subtract`/`wrong_sign` ablations + measured DC pass-through gain
-       (`0.901–0.986`), and expanded `tests/test_dither.py` to 20 tests.
+       (`0.901–0.986`), and added targeted carrier, gating, and prefix regression
+       tests.
 
 ## 6. Multi-Model Discovery & Exp 06 (`experiments/06_multimodel_replication/`)
 
@@ -151,12 +153,15 @@ walkthrough reference before final paper drafting.
   - Corrected exact orthogonal contagion ratios from rounded 25×/18× to exact
     **20.5× / 14.4×**, and qualified `Chronos-2` as native `P=16` grid.
 
-## 7. Exp 07 Controlled Pretraining — Early Smoke-Test Catch
+## 7. Exp 07 Controlled Pretraining — Early Smoke-Test Catch and Superseded v1
+
+> **Historical v1:** The 8000-step × 2-seed outcome below is retained to explain
+> the design pivot, but is **superseded by Section 9's current 60-run v2 suite**.
 
 - **Gap caught in 2000-step GPU smoke test (`motif_ks=(1,2,4,8)`):** Including
   `K=1` white-noise cycles in the training mixture taught even bare `2L-RoPE` a
   single-patch identity shortcut (`K=1 = 0.0395`), leaking onto OOV `K=1`.
-- **Final 8000-step × 2-seed outcome & honest caveat:** All 16 runs confirm
+- **Superseded v1 8000-step × 2-seed outcome & honest caveat:** All 16 runs confirm
   exact zero-confound double dissociation (`2L-RoPE` `K=1: 0.83/0.92 → K=8:
   0.026/0.028` vs `2L-SSM` `K=1: 0.019–0.021 → K=8: 0.34/0.40`), causal notch
   relocation (`b=7.0: 1.266 → 0.0015`, `b=8.0: 0.0013 → 1.084`), and zero-data
@@ -168,7 +173,11 @@ walkthrough reference before final paper drafting.
   generalization, so we do not claim `<0.01` rotation generalization at 2L
   scale.
 
-## 8. Exp 08 Real-World ECG & Denoising Backfire — Two Design Catches
+## 8. Exp 08 Real-World ECG & Denoising Backfire — Superseded Exploratory v1
+
+> **Historical v1:** The unstratified ECG numbers below are **superseded by
+> Sections 9 and 13**. They explain the design catches but must not be cited as
+> current results.
 
 - **Catch 1 (Global vs beat-aligned ECG):** On globally resampled MIT-BIH
   sinus ECG (`s=28..36`), natural heart-rate variability (HRV) jitter shifts
@@ -253,7 +262,8 @@ walkthrough reference before final paper drafting.
 - **Subtraction-free 1-patch anti-phase prefix anchor (`[-p_1] = 2μ - p_1`,
   `src/retrieval/dither.py:prefix_anchor_forecast`):**
   - Prepending one mean-reflected first patch at `t = 0` (touching zero real
-    observations, zero subtraction, zero hyperparameters) acts as an inference-
+    observations and requiring no subtraction or fitted transform parameters;
+    deployment gating still has a threshold) acts as an inference-
     time `<BOS>` token: cuts `TimesFM 3.0` real ECG `s=32` 22–30× (`0.913 →
     0.0419`, `s32_shift16: 1.124 → 0.0379`) and `H=128` 17× (`1.021 → 0.0591`)
     — ~2× cleaner than parity dithering — while `[zero]` fails (`0.910`).
@@ -464,7 +474,7 @@ walkthrough reference before final paper drafting.
   the position-specific follow-up below.
 - **Artifacts and checks:** `experiments/10_timesfm3_circuit/outputs/sweep.json`,
   per-head `outputs/cells/`, and `figs/circuit_evidence.png`; offset, head
-  slicing, suffix alignment, and invalid-patch tests live in
+  slicing, suffix alignment, and region-alignment tests live in
   `tests/test_timesfm3_circuit.py`.
 
 
@@ -936,3 +946,39 @@ walkthrough reference before final paper drafting.
 - **Artifacts:** `outputs/timestral_neuron_interventions.json`, cached
   predictions under `outputs/timestral_neuron_cells/`, and four-panel
   `figs/timestral_neuron_interventions.png`; default Exp 10 `make` rebuilds them.
+
+
+## 27. Exp 10 Cross-Position Direction Geometry — Stable Direction, Varying Magnitude
+
+- **Gap and memory audit:** Earlier `train_pairwise_cosine` measured agreement
+  across different random `A` patches within each layer/position cell;
+  `random_to_anti_offset_cosine` compared arms only at the same cell. Neither
+  measured `cos(offset_i, offset_j)` across positions. After the shared-library
+  refactor, source and cache checks confirmed unchanged alignment formulas and
+  raw shapes: TimesFM bare/prefix time axes are `18/19`, Timestral `17/18`;
+  both must be sliced to the same 16 observed `A` positions before subtraction.
+- **Design:** Reuse only the training residual caches (seeds `91000..91015`),
+  compute mean random/anti-minus-bare offsets independently at every layer and
+  position, and retain full `16x16` cosine matrices, adjacent cosines, lag means,
+  and RMS. Timestral plus/mirror branches remain separate. No new intervention
+  or claim of circuit sufficiency is introduced.
+- **TimesFM:** At L5, random/anti off-diagonal cosine means are
+  `0.9976/0.9977`, minima `0.9855/0.9871`, and adjacent means
+  `0.9996/0.9995`. Random RMS is `9.83` at A1, peaks at `11.53`, and ends at
+  `6.62`; anti rises from `11.05` to a `15.35` plateau and ends at `14.40`.
+  Direction is nearly time-invariant at this transfer layer, while amplitude
+  distinguishes random dilution from anti persistence.
+- **Timestral:** Plus L3 random/anti off-diagonal means are `0.9394/0.9496`,
+  minima `0.6490/0.7203`, and adjacent means `0.9913/0.9951`; RMS rises
+  `3.91 -> 5.25` and `4.28 -> 5.85`. Mirror L3 means are `0.9464/0.9511`,
+  minima `0.6972/0.7426`, with similar RMS saturation. Neighboring directions
+  change slowly, but early-to-late rotation is substantial.
+- **Claim boundary:** The earlier approximately rank-1 statement applies within
+  layer/position cells, not automatically across time. TimesFM L5 is nearly
+  time-invariant; Timestral L3 is locally coherent but not globally rank-1.
+  Other layers have weaker alignment, and residual RMS scales are not directly
+  comparable across models. These descriptive results do not alter the archived
+  per-position causal transfer results.
+- **Artifacts:** `outputs/cross_time_direction.json` contains the complete
+  numerical geometry; `figs/cross_time_direction.png` is generated independently
+  from that JSON. Both are default Exp 10 Makefile targets.

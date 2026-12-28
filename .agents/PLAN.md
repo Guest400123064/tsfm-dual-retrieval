@@ -8,12 +8,13 @@ prefix dilution scoped to an effective-anchor-count contribution rather than a
 uniquely identified Softmax law. Exp 10 identifies a shared TimesFM 3.0
 last-context previous-token readout but rejects the stronger claim that prefix rescue
 reactivates content-addressed induction. The per-position screening supports a
-charge-like anti-phase output transient. The descriptive geometry atlas now
-identifies a candidate anti-phase trajectory that combines shared updates with
-retained `A`-specific dimensions, but zero/random controls rule out any
-one-metric mechanism claim. Remaining mechanism work is causal intervention on
-that candidate geometry, plus reproducibility, historical wording, and the final
-paper/blog freeze.
+charge-like anti-phase output transient; the geometry atlas alone does not identify
+a charge or counting code. Causal follow-up now supports a shared remediation/exit
+direction: TimesFM single-layer transfer remains partial, whereas Timestral L3
+transfer is near-complete with matched-direction controls. Sparse head, module, and
+neuron searches did not identify a sufficient local circuit; Timestral neuron 1299
+has only a small selective contribution. The single-rectifier search is stopped.
+Remaining work is reproducibility, final narrative wording, and paper/blog freeze.
 
 Core thesis lives in [`docs/README.md`](../docs/README.md): **Surface
 Approximators, Not Dynamical Reasoners**. The main comparison is
@@ -32,7 +33,9 @@ that RoPE copy failure follows the notch while OOV rotation can still succeed.
 
 ## Existing evidence
 
-All current experiments use `P=32` and, unless stated otherwise, `H=32`.
+Experiments use `P=32` and, unless stated otherwise, `H=32`. Exceptions are
+`Chronos-2` on its native `P=16` grid, multi-horizon arms in Exp 08, and
+real-clock ECG arms whose sample counts follow the estimated beat interval.
 
 - **Exp 00** (`experiments/00_copy_bands/`): pure-tone copy-band paradox;
   Timestral copy median `0.117` / worst `b=15` `0.98` vs rotation `0.0014`;
@@ -58,7 +61,7 @@ All current experiments use `P=32` and, unless stated otherwise, `H=32`.
   four arms; low error appears at `L=4 ≪ LCM` without an LCM step.
 - **Exp 05** (`experiments/05_cold_start_basin_and_dither/`): harmonic
   contagion, moment-matched `iid`/`repK1`/`repK2`, finite cold-start basins,
-  and reversible dither recoveries. These support a routing degeneracy, not a
+  and approximately reversible dither recoveries. These support a routing degeneracy, not a
   universal failure of every Zero-IDF input.
 - **Exp 06** (`experiments/06_multimodel_replication/`): TimesFM 3.0 and
   Chronos-2 replications/positive controls, including diagonal masking,
@@ -78,24 +81,22 @@ All current experiments use `P=32` and, unless stated otherwise, `H=32`.
   baseline by **1.309–123×**. This rules out that baseline, not all harmonic
   extrapolation mechanisms.
 - **Exp 10** (`experiments/10_timesfm3_circuit/`): all-head causal screen plus
-  held-out position/residual patching on TimesFM 3.0. `L18H0` last-context
-  previous-token readout is necessary for periodic successor copying and
-  mediates anti-phase prefix rescue; forecast-query interventions are identity
-  operations for `H=32`. `L1H7` successor ablation has a weaker distributed
-  effect, with no single-input-site or single-head patch transfer. Last-context
-  residual patches increasingly transfer prefix information across depth, but
-  do not identify a sufficient circuit. Per-position readout confirms an exact
-  bare fixed point and a gradual anti-phase output transient (`A3–A5` onset),
-  whereas zero recovery decays by `A16`; full/truncated forecasts match within
-  `2.8e-5`. Claim a charge-like output trajectory, not an identified internal
-  charge variable. A residual/QKV atlas across the same 16 white-noise `A`
-  patches finds exact bare pre-RoPE position invariance and prefix-induced
-  trajectories. Anti-phase combines shared updates with sustained layer-18
-  cross-`A` rank (~10.5 after `A5`), unlike zero/random (~1.1 at `A16`), but
-  random also rescues and bare layer-19 rank remains high despite failure.
-  Claim a descriptive shared-trajectory candidate only; no charge, counting, or
-  copy code is identified. Non-periodic transfer remains unsolved, so claim
-  shared readout engagement, not reactivation of content-addressed induction.
+  held-out position/residual patching identifies `L18H0` as TimesFM 3.0's
+  dominant last-context previous-token readout; forecast-query interventions
+  are identity operations for `H=32`. `L1H7` successor processing is weaker and
+  distributed, and non-periodic transfer remains unsolved, so claim shared
+  readout engagement rather than induction reactivation. Per-position readout
+  confirms an exact bare fixed point and gradual anti-phase recovery; zero's
+  late decay largely disappears when running statistics are frozen. Common
+  random/anti-minus-bare offsets are nearly parallel. TimesFM transfer is
+  substantial but partial (`1.0548 → 0.5182` random L5, `0.2131` anti L1,
+  actual anti `0.00975`), and top-50/all-FFN injection is insufficient and
+  bimodal. Timestral branch-specific L3 injection is near-complete
+  (`0.9937 → 0.00477/0.00503`) with matched Gaussian controls at baseline;
+  L0–L2 controls are not direction-specific. Sparse head/module/neuron searches
+  reject a localized sufficient circuit. Timestral neuron 1299 has only a small
+  selective contribution (`~7.6%` NMSE increase), supporting a distributed,
+  redundant implementation of the shared exit/remediation direction.
 
 ## Remediation roadmap
 
@@ -228,15 +229,14 @@ parametric fallback and cite healthy divisor bands plus Exp 07 notch movement.
 Prefix-dilution causal wording was separately downgraded until the scoped P0.3
 outcome above.
 
-### P1.1 — Correct and bound the Circle Map conclusion
+### P1.1 — Correct and bound the Circle Map conclusion — **DONE**
 
-- Replace `10–123×` with `1.309–123×` everywhere.
-- Use `near-iso-spectral` or `carrier-dominant`, not identical spectra.
-- State that beating local constant-frequency extrapolation can be explained by
-  multi-harmonic extrapolation; do not claim identification of a latent phase
-  map or instantaneous nonlinear velocity without a separate discriminator.
-- Add a compact harmonic-extrapolation baseline only if needed to support a
-  stronger claim; otherwise keep the current capability-boundary conclusion.
+**Outcome.** All current documents report the exact **1.309–123×** range and use
+`near-iso-spectral` or `carrier-dominant`. The conclusion is limited to beating
+local constant-frequency extrapolation; smooth multi-harmonic extrapolation
+remains a sufficient explanation, and no document claims identification of a
+latent phase map or instantaneous nonlinear velocity. No additional harmonic
+baseline is needed for this scoped capability-boundary claim.
 
 ### P1.2 — Make model and data inputs reproducible
 
@@ -252,17 +252,16 @@ outcome above.
 **Acceptance.** A clean checkout can identify the exact code, model weights, and
 raw bytes behind every final headline result.
 
-### P1.3 — Clean historical and regression-test wording
+### P1.3 — Clean historical and regression-test wording — **DONE (documentation)**
 
-- Mark old Exp 07 8000-step and old ECG sections in the audit log as superseded
-  v1, with links to the current v2 sections.
-- In Exp 08 Part C, actually execute the gated-prefix zero-regression path or
-  narrow the statement to the directly measured dither path plus the derived
-  zero-trigger implication.
-- Keep the existing GitHub-compatible math syntax; do not reintroduce
-  `\(...\)` or `\[...\]` delimiters.
+**Outcome.** The audit log explicitly marks Exp 07's 8000-step and Exp 08's
+exploratory ECG results as superseded v1 and points to the current sections.
+The non-aligned regression text now distinguishes directly measured gated-dither
+forecasts from the gated-prefix zero-trigger implication derived from their
+shared gate. Regression-test references match the refactored suite, and all
+research documents retain GitHub-compatible `$...$` / `$$...$$` math delimiters.
 
-### P1.4 — Identify reference-dependent accumulation geometry — **ATLAS + PARTIAL CAUSAL TRANSFER DONE; mechanism unresolved**
+### P1.4 — Identify reference-dependent accumulation geometry — **DONE (claims scoped; sufficient/local circuit unresolved)**
 
 - Trace per-layer Q/K/V and residual geometry across token positions for bare,
   anti-phase, zero, and random-reference controls on held-out random `A` patches.
@@ -303,6 +302,17 @@ supports a shared approximately rank-1 exit/remediation direction with a
 position-dependent magnitude profile. It does not uniquely identify a cold
 attractor, mismatch detector, or global `c_cold` vector; under that hypothesis
 the measured `prefix - bare` direction corresponds to exit, roughly `-c_cold`.
+
+Cross-position analysis now separates direction from magnitude over all 16 `A`
+positions. At TimesFM L5, random/anti off-diagonal cosine means are
+`0.9976/0.9977` (minima `0.9855/0.9871`), while random RMS decays from its
+`11.53` peak to `6.62` and anti enters a `~15.35` plateau. Timestral plus L3 has
+lower whole-window means (`0.9394/0.9496`, minima `0.6490/0.7203`) despite high
+adjacent cosines (`0.9913/0.9951`), and RMS rises `3.91 -> 5.25` /
+`4.28 -> 5.85`; mirror results are similar. The transferable TimesFM direction
+is nearly time-invariant at L5, whereas Timestral's direction rotates gradually
+across distant positions. This does not support an all-layer global rank-1
+vector or alter the per-position causal intervention results.
 Module accounting puts `74.95%` of the held-out L1 exit projection in the two
 FFNs (`45.22%` L1, `29.73%` L0) and `19.14%` in L1 sequence attention. Top-50 L1
 FFN neurons reproduce the complete all-FFN causal injection effect
@@ -348,9 +358,10 @@ consecutive matching patches and its final value (`3.07/4.19/4.93` for run
 length `1/2/3`) tracks failed/partial/good behavior. L3 neuron 1531 spikes only
 on the outlier token. The common exit direction still aligns strongly at p14
 (`cos=0.839`) despite behavioral failure, showing that the latch direction does
-not encode the separate run-length threshold. Next work: test whether the
-accumulator family is redundant, and causally perturb run length without moving
-the outlier.
+not encode the separate run-length threshold. The subsequent direct neuron edits
+below test accumulator redundancy; run-length perturbation without moving the
+outlier remains an optional discriminator, not a requirement for the scoped
+distributed-population claim.
 
 Direct single-neuron causal edits confirm redundancy. No-edit Timestral
 inference is exact, while edited outputs change substantially. Replacing L0-719

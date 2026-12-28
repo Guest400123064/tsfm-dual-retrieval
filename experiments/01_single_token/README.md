@@ -43,7 +43,7 @@ copy bands, since rotation-band targets shift phase with context length).
 Expected under Proposition 1:
 
 - Timestral rotation bands: `L1` and `diag` NMSE jump far above L16
-  (in-context retrieval destroyed).
+  (cross-patch spectral extrapolation destroyed).
 - Timestral copy bands: `L1`, `diag`, `L16` produce nearly identical
   waveforms (R² > 0.95) and similar `khat` — including working band b=8
   (falsification: if `diag` destroys b=8 or alters `khat_7`, cross-patch
@@ -80,7 +80,7 @@ Proposition 1 supported, with the qualifications noted below.
 - The failing-copy-band error is largely already present in the L1 forecast,
   i.e. it lives mostly in the single-patch parametric map, as predicted.
 
-**Rotation bands — retrieval destroyed; the floor is the parametric map, not
+**Rotation bands — cross-patch extrapolation destroyed; the floor is the parametric map, not
 noise.** Blocking cross-patch routing degrades rotation bands by two orders
 of magnitude (median 0.0014 → 0.13/0.17; median per-band ratio ~84×). L1 and
 diag agree at most rotation bands (median relative difference ~2%; e.g.

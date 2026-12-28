@@ -16,8 +16,8 @@ parameter-matched 2-layer mixers** (`436,896–437,408` params, within 0.12%)
   fixed-lag, or length-extrapolation confounds): bare `2L-RoPE` deadlocks on
   `K = 1` (`1.0029`) and copies `K = 2..7` (`0.0016–0.0020`), whereas
   parameter-matched `2L-GatedSSM` solves `K = 1` (`0.0234`, **43× better**)
-  and degrades monotonically to `K = 7` (`0.6013`, **316× worse** than
-  `2L-RoPE`).
+  and degrades overall to `K = 7` (`0.6013`, **316× worse** than
+  `2L-RoPE`), with a non-monotonic dip at `K = 6` retained in the results table.
 - **Surgical notch relocation & zero-data architectural cure (4/4 notches):**
   Bare `2L-RoPE` fails on every carved OOV copy band (`b = 5, 7, 8, 11`:
   `0.974, 1.220, 1.258, 1.146`) while generalizing 2.9–9.1× better to the

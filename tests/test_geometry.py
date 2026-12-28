@@ -1,6 +1,6 @@
 import numpy as np
 
-from retrieval.geometry import trajectory_metrics
+from retrieval.geometry import cross_position_metrics, trajectory_metrics
 
 
 def test_constant_states_have_no_position_or_step_geometry():
@@ -9,6 +9,20 @@ def test_constant_states_have_no_position_or_step_geometry():
     np.testing.assert_allclose(metrics["shared_step"], 0)
     np.testing.assert_allclose(metrics["shared_state"], 1)
     np.testing.assert_allclose(metrics["effective_rank"], 0)
+
+
+def test_cross_position_metrics_retain_full_geometry():
+    offset = np.array([[[1.0, 0.0], [2.0, 0.0], [0.0, 3.0]]])
+    metrics = cross_position_metrics(offset)
+    np.testing.assert_allclose(
+        metrics["offset_rms"], np.array([[1.0, 2.0, 3.0]]) / np.sqrt(2)
+    )
+    np.testing.assert_allclose(
+        metrics["cosine"],
+        [[[1.0, 1.0, 0.0], [1.0, 1.0, 0.0], [0.0, 0.0, 1.0]]],
+    )
+    np.testing.assert_allclose(metrics["adjacent_cosine"], [[1.0, 0.0]])
+    np.testing.assert_allclose(metrics["mean_cosine_by_lag"], [[0.5, 0.0]])
 
 
 def test_common_linear_trajectory_is_shared_and_one_dimensional():

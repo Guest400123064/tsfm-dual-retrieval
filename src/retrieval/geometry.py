@@ -23,6 +23,26 @@ def direction_metrics(delta: np.ndarray) -> tuple[np.ndarray, ...]:
     return pairwise, energy, np.sqrt(np.mean(common**2, axis=-1))
 
 
+def cross_position_metrics(offset: np.ndarray) -> dict[str, np.ndarray]:
+    """Measure direction alignment and magnitude across ``(..., time, dim)``."""
+    directions = unit(offset)
+    cosine = np.einsum("...id,...jd->...ij", directions, directions)
+    adjacent = np.diagonal(cosine, offset=1, axis1=-2, axis2=-1)
+    by_lag = np.stack(
+        [
+            np.diagonal(cosine, offset=lag, axis1=-2, axis2=-1).mean(axis=-1)
+            for lag in range(1, offset.shape[-2])
+        ],
+        axis=-1,
+    )
+    return {
+        "cosine": cosine,
+        "offset_rms": np.sqrt(np.mean(offset**2, axis=-1)),
+        "adjacent_cosine": adjacent,
+        "mean_cosine_by_lag": by_lag,
+    }
+
+
 def trajectory_metrics(x: np.ndarray) -> dict[str, np.ndarray]:
     """Measure position, cross-example, and step geometry of ``(batch, time, dim)``."""
     x = np.asarray(x, dtype=np.float64)

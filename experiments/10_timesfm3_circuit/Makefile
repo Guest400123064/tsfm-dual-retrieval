@@ -8,7 +8,7 @@ PLOT_DEPS = $(ROOT)/src/retrieval/io.py $(ROOT)/src/retrieval/plotting.py
 
 .PHONY: all clean
 
-all: outputs/sweep.json figs/circuit_evidence.png outputs/path_sweep.json figs/path_evidence.png outputs/position_readout_controls.json figs/position_readout_controls.png outputs/remediation_offset.json figs/remediation_offset.png outputs/rectifier_attribution.json figs/rectifier_attribution.png outputs/timestral_common_direction.json figs/timestral_common_direction.png outputs/timestral_circuit_attribution.json figs/timestral_circuit_attribution.png outputs/timestral_boundary_screen.json figs/timestral_boundary_screen.png outputs/timestral_neuron_interventions.json figs/timestral_neuron_interventions.png outputs/geometry_sweep.json figs/geometry_depth.png figs/geometry_position.png figs/geometry_time_position_deviation.png figs/geometry_time_shared_step.png figs/geometry_time_shared_state.png figs/geometry_time_effective_rank.png
+all: outputs/sweep.json figs/circuit_evidence.png outputs/path_sweep.json figs/path_evidence.png outputs/position_readout_controls.json figs/position_readout_controls.png outputs/remediation_offset.json figs/remediation_offset.png outputs/cross_time_direction.json figs/cross_time_direction.png outputs/rectifier_attribution.json figs/rectifier_attribution.png outputs/timestral_common_direction.json figs/timestral_common_direction.png outputs/timestral_circuit_attribution.json figs/timestral_circuit_attribution.png outputs/timestral_boundary_screen.json figs/timestral_boundary_screen.png outputs/timestral_neuron_interventions.json figs/timestral_neuron_interventions.png outputs/geometry_sweep.json figs/geometry_depth.png figs/geometry_position.png figs/geometry_time_position_deviation.png figs/geometry_time_shared_step.png figs/geometry_time_shared_state.png figs/geometry_time_effective_rank.png
 
 outputs/sweep.json: $(SWEEP_DEPS)
 	$(PY) -u scripts/sweep.py --output $@
@@ -33,6 +33,12 @@ outputs/remediation_offset.json: scripts/remediation_offset.py $(SWEEP_DEPS) $(R
 
 figs/remediation_offset.png: outputs/remediation_offset.json scripts/plot_remediation_offset.py $(PLOT_DEPS)
 	$(PY) scripts/plot_remediation_offset.py --input outputs/remediation_offset.json --output $@
+
+outputs/cross_time_direction.json: scripts/cross_time_direction.py scripts/timestral_common_direction.py $(ROOT)/src/retrieval/geometry.py | outputs/remediation_offset.json outputs/timestral_common_direction.json
+	$(PY) scripts/cross_time_direction.py --output $@
+
+figs/cross_time_direction.png: outputs/cross_time_direction.json scripts/plot_cross_time_direction.py $(PLOT_DEPS)
+	$(PY) scripts/plot_cross_time_direction.py --input outputs/cross_time_direction.json --output $@
 
 outputs/rectifier_attribution.json: scripts/rectifier_attribution.py $(SWEEP_DEPS) $(ROOT)/src/retrieval/geometry.py
 	$(PY) -u scripts/rectifier_attribution.py --output $@

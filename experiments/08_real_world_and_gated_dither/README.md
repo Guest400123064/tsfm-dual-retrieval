@@ -22,8 +22,9 @@ multi-patch horizons (`H=32..128`), and non-periodic zero-regression controls:
   `TimesFM 3.0` jumps **17–36×** to **`0.9125`** (`ptp_ratio = 0.51`) — and
   **41×** to **`1.1238`** (`ptp_ratio = 0.36`) under a half-beat phase-shift
   control (`s32_shift16`). Prepending a single anti-phase prefix patch
-  (`[-p_1] = 2μ - p_1`, zero modification to real data, zero subtraction, zero
-  hyperparameters) recovers `TimesFM 3.0` **22–30×** to **`0.0419 / 0.0379`**
+  (`[-p_1] = 2μ - p_1`, zero modification to real data, zero subtraction, and no
+  fitted parameters in the prefix transform itself; deployment gating still has
+  a threshold) recovers `TimesFM 3.0` **22–30×** to **`0.0419 / 0.0379`**
   (`ptp_ratio = 0.90 / 0.86`), outperforming gated per-row `rand` dithering
   (`0.0812 / 0.0506`) by ~1.3–2×. Narrow-basin `Timestral` shows only mild
   `s = 32` elevation (`0.0323 → 0.0251`; `0.0156 → 0.0149` at `s32_shift16`)
@@ -48,9 +49,11 @@ multi-patch horizons (`H=32..128`), and non-periodic zero-regression controls:
   dilution on `Timestral` (`repK1: 0.0023`, `b=15: 0.0106`), holds on
   `TimesFM 3.0` through `L = 64` (`repK1: 0.0193`, `b=15: 0.0546`), and begins
   diluting on `TimesFM 3.0` `b=15` at `L = 128` (`0.2085`), whereas a `[zero]`
-  prefix fails on `TimesFM 3.0` by `L = 16` (`1.061`). Both wrappers record
+  prefix fails on `TimesFM 3.0` by `L = 16` (`1.061`). Gated dithering records
   **0.0% trigger rate (`max_abs_diff = 0.0`)** on 24 real NAB windows
-  (`cos_max = 0.575`) and 16 stationary `AR(1)` windows (`cos_max = 0.441`).
+  (`cos_max = 0.575`) and 16 stationary `AR(1)` windows (`cos_max = 0.441`);
+  gated prefixing uses the same measured gate, so its zero trigger rate follows
+  directly, although its forecasts were not separately rerun in this control.
 - **P0.3 count/position control:** Position-matched placebo does not reproduce
   TimesFM 3.0's proportional-prefix recovery. NoPE retains directional count
   gains in all three seeds, but absolute toy errors stay high; this supports an
@@ -166,9 +169,11 @@ held-out patient.
     without RoPE, but absolute errors remain high and the RoPE toy does not
     reproduce flagship-level recovery. Claim an effective-anchor-count
     contribution, not literal Softmax `m/(L+m)` weights or a sufficient cure.
-- Non-aligned controls (`H = 32` & `H = 96`): 24 real NAB windows
+- **Gated-dither non-aligned controls (`H = 32` & `H = 96`):** 24 real NAB windows
   (`cos_max = 0.575`) and 16 `AR(1)` windows (`cos_max = 0.441`) both record
-  **`trigger_rate = 0.00`**, **`max_abs_diff = 0.0`**.
+  **`trigger_rate = 0.00`**, **`max_abs_diff = 0.0`**. Gated prefixing shares the
+  same gate, so its zero trigger rate follows by construction; its forecasts were
+  not separately rerun here.
 
 ![real_world_and_gating](figs/real_world_and_gating.png)
 
