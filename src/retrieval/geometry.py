@@ -23,6 +23,19 @@ def direction_metrics(delta: np.ndarray) -> tuple[np.ndarray, ...]:
     return pairwise, energy, np.sqrt(np.mean(common**2, axis=-1))
 
 
+def pooled_direction_offsets(offset: np.ndarray) -> dict[str, np.ndarray]:
+    """Pool a ``(time, dim)`` offset with and without its position magnitudes."""
+    pooled = offset.mean(axis=0)
+    pooled_rms = np.sqrt(np.mean(pooled**2))
+    position_rms = np.sqrt(np.mean(offset**2, axis=-1))
+    return {
+        "global_vector": np.broadcast_to(pooled, offset.shape).copy(),
+        "global_direction_position_rms": (
+            pooled / np.maximum(pooled_rms, 1e-30) * position_rms[:, None]
+        ),
+    }
+
+
 def cross_position_metrics(offset: np.ndarray) -> dict[str, np.ndarray]:
     """Measure direction alignment and magnitude across ``(..., time, dim)``."""
     directions = unit(offset)

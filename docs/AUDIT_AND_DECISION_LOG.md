@@ -982,3 +982,77 @@ walkthrough reference before final paper drafting.
 - **Artifacts:** `outputs/cross_time_direction.json` contains the complete
   numerical geometry; `figs/cross_time_direction.png` is generated independently
   from that JSON. Both are default Exp 10 Makefile targets.
+
+
+## 28. Exp 10 Pooled-Direction Generalization — Transfer Survives Time Pooling
+
+- **Question:** Can one offset estimated from all training samples and all 16
+  positions transfer to disjoint held-out `A` patches at every position, rather
+  than requiring a separately estimated offset for each position?
+- **Design:** Reuse training seeds `91000..91015` and evaluate seeds
+  `92000..92015` at TimesFM L5 and Timestral L3. Compare the original
+  position-specific mean offset, one full vector pooled over samples and
+  positions, and the pooled direction normalized to unit RMS then rescaled by
+  each training position's offset RMS. Timestral plus/mirror branches remain
+  separate. Official forecasts from truncated contexts evaluate all 16 positions;
+  predictions checkpoint after each position and the JSON retains all held-out
+  NMSE values.
+- **Normalization bug and correction:** The first direction-only implementation
+  divided the pooled vector by its L2 norm but multiplied it by an RMS target,
+  unintentionally shrinking the intervention by `sqrt(d)`. Its direction-only
+  outputs were discarded and their cache cells deleted. The correction uses
+  `pooled / rms(pooled) * position_rms`; regression tests now verify both the
+  exact per-position RMS and the identity relating this arm to a rescaled global
+  vector. Final position-specific forecasts match the original experiments with
+  zero median-NMSE discrepancy for both arms and models.
+- **Held-out geometry:** TimesFM per-position median cosine to the pooled
+  direction is `0.9801–0.9908` for random and `0.9763–0.9939` for anti. Timestral
+  plus-branch ranges are `0.6558–0.9427` and `0.7321–0.9386`; mirror ranges are
+  similar. Thus TimesFM is nearly direction-stable, while Timestral exhibits real
+  angular variation that nevertheless does not prevent causal transfer.
+- **TimesFM behavior:** At A16, random/anti NMSE is `0.5897/0.4721` for the
+  global vector and `0.6768/0.2927` for global direction plus position RMS,
+  versus position-specific `0.5182/0.3313`, bare `1.0548`, and actual prefixes
+  `0.4964/0.00975`. The global vector already gives `0.5897/0.4721` at A1.
+  Pooling therefore preserves substantial cross-sample and cross-position causal
+  information, but neither pooled intervention reproduces actual anti-prefix
+  copying; magnitude profile and unmodeled components remain important.
+- **Timestral behavior:** At A16, random/anti NMSE is `0.00475/0.00465` for the
+  global vector and `0.00374/0.00413` for global direction plus position RMS,
+  versus position-specific `0.00477/0.00503`, bare `0.9937`, and actual prefixes
+  `0.00236/0.00249`. At A1 the global vector already reaches `0.0106/0.0102`,
+  while direction plus position RMS gives `0.2345/0.0341`. The pooled full vector
+  therefore generalizes strongly even at early positions, but its A1 advantage
+  over actual prefixes also shows that direct residual injection is not a replay
+  of the natural prefix computation.
+- **Claim boundary:** The supported result is cross-sample, cross-position causal
+  transfer at one selected layer per model on white-noise `A` patches. It is not
+  an all-layer universal direction, a sufficient copy circuit, or evidence that
+  every component of prefix rescue is rank-1. Parallel/orthogonal decomposition
+  was not run.
+- **Artifacts:** `outputs/global_direction_generalization.json`, per-position
+  checkpoints under `outputs/global_direction_cells/`, and independently plotted
+  `figs/global_direction_generalization.png`; all are default Exp 10 targets.
+
+
+## 29. Exp 10 Local Readout Geometry — Rescue Lives Outside the Linear Tail Readout
+
+- **Question:** Is the pooled common direction large and effective merely because it directly writes through the forecast readout, or does it act on downstream computation?
+- **Design:** For each of 16 held-out white-noise patches, compute the official 32-step median forecast's exact local Jacobian with respect to the pooled early injection. SVD splits each random/anti-derived vector into sample-specific tail-visible and tail-null components; full, visible-only, and null-only vectors are causally reinjected. Separate final-head Jacobians, norm-matched random directions, and injection scales `0.01/0.1/1` distinguish final-readout geometry from downstream nonlinearity. Timestral's plus/mirror branches are concatenated without mixing their states.
+- **TimesFM:** Tail-visible fractions are `0.00078/0.00068` for random/anti, versus `0.0181/0.0206` for norm-matched random directions. Visible-only NMSE is `1.0419/1.0602`, near bare `1.0548`; null-only gives `0.6163/0.4524`, close to full-vector `0.5897/0.4721`. Actual random/anti prefixes give `0.4964/0.00975`. The common vector is therefore unusually invisible to the local linear tail, and that invisible component carries the partial rescue.
+- **Timestral:** Tail-visible fractions are `0.0212/0.0213`, close to random-direction controls `0.0220/0.0178`. Visible-only remains at `0.9663/0.9588` versus bare `0.9937`; null-only reaches `0.00615/0.00700`, near full-vector `0.00475/0.00465` and actual prefixes `0.00236/0.00249`. Here the direction is not geometrically special relative to random directions, but its causal effect still requires downstream nonlinear conversion.
+- **Final readout:** TimesFM's linear head has final-delta visible fractions below `0.002` and linearization error around `1e-6`. Timestral's nonlinear residual head has visible fractions around `0.27–0.28` and linearization error around `0.28`. These are different readout architectures; their visible fractions are not directly comparable as mechanism strengths.
+- **Claim boundary:** Null means zero first-order output change at one input and injection point, not an exact global forecast null space. Full-scale tail linearization error is about `0.97–1.00`, while scale `0.01` errors are smaller. Causal null-only rescue supports nonlinear downstream gating/conversion, not direct linear output writing. This is a local continuous-forecast readout analysis, not Anthropic's vocabulary-decoding J-lens.
+- **Artifacts:** `outputs/readout_nullspace.json`, per-sample caches under `outputs/readout_cells/`, and independently generated `figs/readout_nullspace.png`. Differentiable forecasts match official bare/random/anti forecasts exactly in the final crosscheck.
+
+## 30. Exp 10 Cross-A Routing — Previous-Token OV and Current State Both Carry Content
+
+- **Question:** Under strict `K=1`, identity and previous-token copying have identical targets. Which internal pathway carries the rescued waveform: QK routing, previous-token OV, or the current-token residual state?
+- **Design:** Pair 16 independent receiver/donor white-noise patches `A/B`. At TimesFM `L18H0`, replace only the last-context attention row, only the previous-context head-0 value projection, both, or the complete last-context residual entering L18. Repeat for bare, actual anti-prefix, and random/anti pooled-vector injection. Score prediction against both `A` and `B` and report projection onto the receiver-to-donor forecast contrast. For vector-rescued inputs, clamp each channel back to bare `A` as a necessity/disruption check.
+- **QK:** Median donor projection is approximately zero for all conditions. This does not show that prefix-dependent QK gating is irrelevant: within each strictly repeated sequence, attention rows are almost `A/B`-invariant. The test isolates cross-waveform content transfer, not prefix-versus-bare QK changes.
+- **Previous-token OV:** Actual anti gives donor projection `0.3507`, versus `0.0144` under bare; QK+OV gives `0.3541`. Anti-vector and random-vector injections give `0.2906` and `0.0894`. Previous-token OV therefore carries a real, condition-dependent portion of waveform content. This rules out a pure current-token-only account, but OV alone is not complete transfer.
+- **Current residual:** Whole-state replacement gives projection `1.0827` under actual anti and donor-`B` NMSE `0.0289`; anti/random vector injections give `1.1323/0.9148`. Bare also gives a large projection (`1.5972`) while both `A` and `B` remain poorly predicted, so projection magnitude alone is not rescue. The current residual is a strong content bottleneck, but it includes subsequent attention and residual paths and is not a demonstrated literal identity head.
+- **Clamps:** QK clamps leave injected forecasts unchanged. OV clamps only partly degrade random/anti rescue (`0.6298/0.5948` versus intact `0.5897/0.4721`). Current-residual clamps are strongly disruptive (`2.2874/1.7195`, above bare `1.0548`), so they show causal influence but not a clean restoration of the bare state.
+- **Conclusion:** The supported account is mixed previous-token OV plus current-state information transfer. It is neither pure identity nor pure previous-token copy, and it does not establish content-addressed induction. No equivalent Timestral cross-`A` decomposition was run; Timestral's forecast-query readout and symmetric branches require a different intervention.
+- **Implementation correction:** The first combined QK+OV smoke used exact string membership and accidentally applied neither patch. Its outputs and caches were discarded before analysis. The corrected smoke shows nonzero combined transfer, and all 16 final official-forward crosschecks are below `3.5e-6`.
+- **Artifacts:** `outputs/cross_a_routing.json`, paired caches under `outputs/cross_a_cells/`, and independently generated `figs/cross_a_routing.png`; both are default Exp 10 targets.

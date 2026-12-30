@@ -8,7 +8,7 @@ PLOT_DEPS = $(ROOT)/src/retrieval/io.py $(ROOT)/src/retrieval/plotting.py
 
 .PHONY: all clean
 
-all: outputs/sweep.json figs/circuit_evidence.png outputs/path_sweep.json figs/path_evidence.png outputs/position_readout_controls.json figs/position_readout_controls.png outputs/remediation_offset.json figs/remediation_offset.png outputs/cross_time_direction.json figs/cross_time_direction.png outputs/rectifier_attribution.json figs/rectifier_attribution.png outputs/timestral_common_direction.json figs/timestral_common_direction.png outputs/timestral_circuit_attribution.json figs/timestral_circuit_attribution.png outputs/timestral_boundary_screen.json figs/timestral_boundary_screen.png outputs/timestral_neuron_interventions.json figs/timestral_neuron_interventions.png outputs/geometry_sweep.json figs/geometry_depth.png figs/geometry_position.png figs/geometry_time_position_deviation.png figs/geometry_time_shared_step.png figs/geometry_time_shared_state.png figs/geometry_time_effective_rank.png
+all: outputs/sweep.json figs/circuit_evidence.png outputs/path_sweep.json figs/path_evidence.png outputs/position_readout_controls.json figs/position_readout_controls.png outputs/remediation_offset.json figs/remediation_offset.png outputs/cross_time_direction.json figs/cross_time_direction.png outputs/global_direction_generalization.json figs/global_direction_generalization.png outputs/readout_nullspace.json figs/readout_nullspace.png outputs/cross_a_routing.json figs/cross_a_routing.png outputs/rectifier_attribution.json figs/rectifier_attribution.png outputs/timestral_common_direction.json figs/timestral_common_direction.png outputs/timestral_circuit_attribution.json figs/timestral_circuit_attribution.png outputs/timestral_boundary_screen.json figs/timestral_boundary_screen.png outputs/timestral_neuron_interventions.json figs/timestral_neuron_interventions.png outputs/geometry_sweep.json figs/geometry_depth.png figs/geometry_position.png figs/geometry_time_position_deviation.png figs/geometry_time_shared_step.png figs/geometry_time_shared_state.png figs/geometry_time_effective_rank.png
 
 outputs/sweep.json: $(SWEEP_DEPS)
 	$(PY) -u scripts/sweep.py --output $@
@@ -39,6 +39,24 @@ outputs/cross_time_direction.json: scripts/cross_time_direction.py scripts/times
 
 figs/cross_time_direction.png: outputs/cross_time_direction.json scripts/plot_cross_time_direction.py $(PLOT_DEPS)
 	$(PY) scripts/plot_cross_time_direction.py --input outputs/cross_time_direction.json --output $@
+
+outputs/global_direction_generalization.json: scripts/global_direction_generalization.py scripts/timestral_common_direction.py $(SWEEP_DEPS) $(ROOT)/src/retrieval/geometry.py | outputs/remediation_offset.json outputs/timestral_common_direction.json
+	$(PY) -u scripts/global_direction_generalization.py --output $@
+
+figs/global_direction_generalization.png: outputs/global_direction_generalization.json scripts/plot_global_direction_generalization.py $(PLOT_DEPS)
+	$(PY) scripts/plot_global_direction_generalization.py --input outputs/global_direction_generalization.json --output $@
+
+outputs/readout_nullspace.json: scripts/readout_nullspace.py scripts/global_direction_generalization.py scripts/timestral_common_direction.py $(SWEEP_DEPS) $(ROOT)/src/retrieval/geometry.py $(ROOT)/src/retrieval/readout.py | outputs/remediation_offset.json outputs/timestral_common_direction.json
+	$(PY) -u scripts/readout_nullspace.py --output $@
+
+figs/readout_nullspace.png: outputs/readout_nullspace.json scripts/plot_readout_nullspace.py $(PLOT_DEPS)
+	$(PY) scripts/plot_readout_nullspace.py --input outputs/readout_nullspace.json --output $@
+
+outputs/cross_a_routing.json: scripts/cross_a_routing.py scripts/readout_nullspace.py $(SWEEP_DEPS) | outputs/remediation_offset.json
+	$(PY) -u scripts/cross_a_routing.py --output $@
+
+figs/cross_a_routing.png: outputs/cross_a_routing.json scripts/plot_cross_a_routing.py $(PLOT_DEPS)
+	$(PY) scripts/plot_cross_a_routing.py --input outputs/cross_a_routing.json --output $@
 
 outputs/rectifier_attribution.json: scripts/rectifier_attribution.py $(SWEEP_DEPS) $(ROOT)/src/retrieval/geometry.py
 	$(PY) -u scripts/rectifier_attribution.py --output $@

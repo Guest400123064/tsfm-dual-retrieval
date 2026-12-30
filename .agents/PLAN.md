@@ -14,7 +14,13 @@ direction: TimesFM single-layer transfer remains partial, whereas Timestral L3
 transfer is near-complete with matched-direction controls. Sparse head, module, and
 neuron searches did not identify a sufficient local circuit; Timestral neuron 1299
 has only a small selective contribution. The single-rectifier search is stopped.
-Remaining work is reproducibility, final narrative wording, and paper/blog freeze.
+Local Jacobian decomposition shows that tail-null components retain most pooled-vector
+rescue in both flagship models; this is first-order local geometry, not a global null
+space or direct linear output write. TimesFM cross-`A` patching finds mixed
+previous-token OV and current-residual content transfer, with no donor-specific QK
+transfer under repeated `A/B`; it does not identify pure identity, pure copying, or
+prefix-dependent QK gating. Remaining work is reproducibility, final narrative wording,
+and paper/blog freeze.
 
 Core thesis lives in [`docs/README.md`](../docs/README.md): **Surface
 Approximators, Not Dynamical Reasoners**. The main comparison is
@@ -96,7 +102,12 @@ real-clock ECG arms whose sample counts follow the estimated beat interval.
   L0–L2 controls are not direction-specific. Sparse head/module/neuron searches
   reject a localized sufficient circuit. Timestral neuron 1299 has only a small
   selective contribution (`~7.6%` NMSE increase), supporting a distributed,
-  redundant implementation of the shared exit/remediation direction.
+  redundant implementation of the shared exit/remediation direction. Pooling
+  training offsets over all positions still transfers to held-out samples and
+  positions: at A16, global direction plus position RMS gives TimesFM
+  `0.6768/0.2927` and Timestral `0.00374/0.00413` for random/anti. This is
+  partial TimesFM remediation and near-complete Timestral transfer, not an
+  all-layer universal vector or a replay of actual prefix computation.
 
 ## Remediation roadmap
 
