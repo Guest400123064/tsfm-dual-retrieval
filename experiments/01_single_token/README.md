@@ -10,9 +10,9 @@ attention at fixed `L=16`) leaves Timestral's copy-band forecasts largely
 intact (median waveform R² ≈ `0.97` vs `L16`, `khat` invariant at `b=7` and
 `b=8`) while degrading rotation bands ~84× per-band median (93×/122× raw
 median ratio). Qualifications: `R² > 0.95` holds on 9/15 copy bands (min
-`0.83`), and Timestral's causal per-patch `asinh` normalization leaks
-earlier-patch statistics into both blocked conditions, so the intervention
-isolates attention routing rather than a strictly single-patch computation.
+`0.83`). The complete fixed-statistics × forecast-self control makes no-self
+`L16`, `L1`, and `diag` numerically equivalent on copy bands; the original
+residual deviations were caused by changing forecast-query self/context mixing.
 `ci-proto` shows the opposite signature: copy-band error decays 22× smoothly
 with `L` (steady-state charging).
 
@@ -25,15 +25,22 @@ Conditions per model:
 - `L16`: standard 512-sample context (reused from experiment 00;
   the generator is deterministic, so contexts are identical by construction).
 - `L1`: single 32-sample patch. Caveat: Timestral normalizes with causal
-  per-patch statistics, so fractional-band L=1 inputs use different mean/std
-  than L=16 — the diagonal mask below is the clean in-place test.
+  per-patch statistics, and this independent L1 tone starts at `t=0`; the frozen
+  factorial below supplies the aligned comparison.
 - `diag` (Timestral only): diagonal-only attention at fixed L=16. Encoder
   tokens attend only to themselves; forecast-query tokens attend to themselves
   and the final context token. This adapts Proposition 1's diagonal mask to
   Timestral's DHF decoder: no value vector crosses a patch boundary. Caveat:
-  the mask blocks value routing only — Timestral's causal per-patch
-  normalization still mixes statistics of earlier patches into the final
-  token, so this is not a strictly single-patch computation (see Results).
+  the mask blocks encoder value routing only — causal per-patch normalization
+  still mixes earlier statistics, and reducing context keys changes the forecast
+  query's self/context Softmax mass. Neither is a clean algebraic test by itself.
+- Frozen factorial: `encoder causal/diag × forecast-query self on/off`, plus
+  matched L1 arms. Every patch uses the final causal `L16` loc/scale of its
+  series. Frozen L1 is the actual final 32 samples of the same L16 input, not a
+  fresh tone starting at `t=0`; all frozen arms share the L16 target. The
+  official plus/mirrored average uses signed loc, while clipping, forecast caps,
+  and multi-block refinement are disabled uniformly. No-self removes only the
+  forecast query's self key, leaving encoder self-attention intact.
 - ci-proto charging grid: `L ∈ {1, 2, 4, 8, 16}`.
 
 Metrics per band: NMSE (16 phases), complex gain `khat`, and `r2_vs_L16`
@@ -44,10 +51,10 @@ Expected under Proposition 1:
 
 - Timestral rotation bands: `L1` and `diag` NMSE jump far above L16
   (cross-patch spectral extrapolation destroyed).
-- Timestral copy bands: `L1`, `diag`, `L16` produce nearly identical
-  waveforms (R² > 0.95) and similar `khat` — including working band b=8
-  (falsification: if `diag` destroys b=8 or alters `khat_7`, cross-patch
-  attention computes nontrivial features on copy bands).
+- Timestral copy bands: with normalization and forecast-query self-mixing held
+  fixed, no-self `L1`, `diag`, and `L16` should be numerically equivalent.
+  Self-retained masks are a separate deployed-model comparison, not a clean
+  algebraic test, because they change the query's self/context key count.
 - ci-proto: copy-band error decays as L grows (state charging); Timestral is
   only measured at the L1/L16 endpoints (see Results for the confound).
 
@@ -69,11 +76,12 @@ Proposition 1 supported, with the qualifications noted below.
   10, 11, 15) — the claim is approximate, not exact.
 - Blocking routing is not free everywhere: copy median NMSE rises ~50%
   (0.117 → 0.175/0.179), and at b=1 and b=6 the diag forecast worsens ~10×
-  (0.024 → 0.26, 0.017 → 0.17). Part of this is attributable to the
-  normalization caveat above rather than attention itself.
+  (0.024 → 0.26, 0.017 → 0.17). Freezing statistics alone leaves these
+  deviations intact, but removing forecast-query self-attention eliminates them;
+  they are a query-mask confound rather than evidence of nontrivial encoder
+  copying features.
 - `khat` at b=7 (failing copy band): 0.606+0.103j at L16 vs 0.623+0.115j at
-  diag — nearly identical; the falsification criterion (diag altering
-  `khat_7`) is not triggered.
+  diag — nearly identical in the original deployed-model comparison.
 - `khat` at b=8 (working copy band): 1.003−0.002j at L16 vs 1.004−0.002j at
   diag; NMSE 6.1e-5 (L16) vs 1.1e-4 (diag) — small in absolute terms though
   not identical.
@@ -94,6 +102,19 @@ surprisingly well at many rotation bands (median ~0.15, q75 ~0.33, max 1.9).
 Whether that high parametric floor stems from synthetic pretraining coverage
 remains an open hypothesis outside the current causal scope.
 
+**Fixed-normalization × forecast-self control.** With self retained, frozen L1
+and diag agree to `4.3e-6`, but frozen L16 differs on copy bands. Removing only
+the forecast query's self key makes all three copy arms equivalent: maximum
+L16/diag copy error `1.43e-6`, L1/diag error across all bands `4.30e-6`, and
+copy R² = 1 at all 15 bands. No-self copy median NMSE is `0.18599` for all arms;
+rotation median is `0.00163` for L16 versus `0.86828` for L1/diag. This completes
+the algebraic copy-band control and shows that forecast-query self supplies a
+strong single-patch continuation channel (self-retained blocked rotation median
+`0.16925`). Original L1's remaining rotation mismatch also involved its
+misaligned phase/target, changing statistics, and clipping.
+
+![Fixed-normalization controls](figs/frozen_stats.png)
+
 **ci-proto — the opposite signature.** Copy-band NMSE decays smoothly with
 context length (0.068 → 0.016 → 0.0059 → 0.0039 → 0.0030 at L = 1,2,4,8,16;
 b=7: 0.041 → 0.0036; `figs/charging.png`). No comparable length sweep exists
@@ -113,4 +134,6 @@ make            # requires ../00_copy_bands/outputs/forecasts.npz for the L16 co
 ```
 
 Artifacts: `outputs/sweep.json`, `outputs/forecasts.npz`,
-`figs/nmse_conditions.png`, `figs/charging.png`.
+`outputs/frozen_stats.json`, `outputs/frozen_forecasts.npz`,
+`figs/nmse_conditions.png`, `figs/charging.png`, `figs/frozen_stats.png`.
+Inference and plotting are separate; `make` runs both the original and frozen suites.

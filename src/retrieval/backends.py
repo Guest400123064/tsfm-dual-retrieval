@@ -98,6 +98,22 @@ def forecast(
     raise ValueError(f"unknown model: {name}")
 
 
+def _timestral_diagonal_mask(
+    context_len: int, horizon: int, key_valid: torch.Tensor, device: torch.device
+) -> torch.Tensor:
+    # ponytail: ignores key_valid — fully observed contexts here; honor it
+    # if missing patches ever appear
+    rows = key_valid.shape[0]
+    n = context_len + horizon
+    mask = (
+        torch.eye(n, dtype=torch.bool, device=device)[None, None]
+        .expand(rows, 1, n, n)
+        .clone()
+    )
+    mask[:, :, context_len:, context_len - 1] = True
+    return mask
+
+
 def forecast_timestral_diagonal(
     model,
     x: np.ndarray,
@@ -107,27 +123,95 @@ def forecast_timestral_diagonal(
     """Timestral forecast with all cross-patch value routing blocked."""
     import timestral.model as timestral_model
 
-    def diagonal_mask(
-        context_len: int, horizon: int, key_valid: torch.Tensor, device: torch.device
-    ) -> torch.Tensor:
-        # ponytail: ignores key_valid — fully observed contexts here; honor it
-        # if missing patches ever appear
-        rows = key_valid.shape[0]
-        n = context_len + horizon
-        mask = (
-            torch.eye(n, dtype=torch.bool, device=device)[None, None]
-            .expand(rows, 1, n, n)
-            .clone()
-        )
-        mask[:, :, context_len:, context_len - 1] = True
-        return mask
-
     original = timestral_model.build_forecast_time_mask
-    timestral_model.build_forecast_time_mask = diagonal_mask  # ty: ignore[invalid-assignment]
+    timestral_model.build_forecast_time_mask = _timestral_diagonal_mask  # ty: ignore[invalid-assignment]
     try:
         return forecast("timestral", model, x, batch=batch, horizon=horizon)
     finally:
         timestral_model.build_forecast_time_mask = original
+
+
+@torch.inference_mode()
+def forecast_timestral_frozen(
+    model,
+    x: np.ndarray,
+    reference: np.ndarray,
+    batch: int = 16,
+    horizon: int = 32,
+    diagonal: bool = False,
+    forecast_self: bool = True,
+) -> np.ndarray:
+    """Forecast one block in the final normalization frame of ``reference``."""
+    import timestral.model as timestral_model
+    from timestral.scaler import apply_affine_asinh_masked
+
+    core = model.model
+    if horizon != core.config.patch_size:
+        raise ValueError("frozen normalization supports exactly one forecast patch")
+    original_scale = core.scale
+    original_mask = timestral_model.build_forecast_time_mask
+    if diagonal or not forecast_self:
+
+        def controlled_mask(
+            context_len: int,
+            horizon: int,
+            key_valid: torch.Tensor,
+            device: torch.device,
+        ) -> torch.Tensor:
+            builder = _timestral_diagonal_mask if diagonal else original_mask
+            mask = builder(context_len, horizon, key_valid, device).clone()
+            if not forecast_self:
+                query = torch.arange(context_len, context_len + horizon, device=device)
+                mask[:, :, query, query] = False
+            return mask
+
+        timestral_model.build_forecast_time_mask = controlled_mask  # ty: ignore[invalid-assignment]
+    out = []
+    try:
+        for i in range(0, len(x), batch):
+            chunk = torch.from_numpy(np.asarray(x[i : i + batch], dtype=np.float32)).to(
+                model.device
+            )
+            values = torch.from_numpy(
+                np.asarray(reference[i : i + batch], dtype=np.float32)
+            ).to(model.device)
+            observed = torch.ones_like(values, dtype=torch.bool)
+            _, loc, scale = original_scale(values, observed)
+            fixed_loc = loc[:, -1:].detach().clone()
+            fixed_scale = scale[:, -1:].detach().clone()
+            branches = []
+            for sign in (1.0, -1.0):
+
+                def frozen_scale(
+                    inputs: torch.Tensor,
+                    observed: torch.Tensor,
+                    fixed_loc=sign * fixed_loc,
+                    fixed_scale=fixed_scale,
+                ):
+                    loc = fixed_loc.to(inputs.device).expand_as(inputs)
+                    scale = fixed_scale.to(inputs.device).expand_as(inputs)
+                    scaled = apply_affine_asinh_masked(
+                        inputs,
+                        loc,
+                        scale,
+                        observed,
+                        use_asinh=core.config.use_asinh,
+                    )
+                    return scaled, loc, scale
+
+                core.scale = frozen_scale
+                groups = torch.arange(chunk.shape[0], device=chunk.device)
+                chunk_observed = torch.ones_like(chunk, dtype=torch.bool)
+                branches.append(
+                    core._predict_context_only(sign * chunk, chunk_observed, groups, 1)
+                )
+            median = core.config.quantile_knots.index(0.5)
+            prediction = 0.5 * (branches[0] - branches[1])
+            out.append(prediction[..., median].detach().cpu().numpy())
+    finally:
+        core.scale = original_scale
+        timestral_model.build_forecast_time_mask = original_mask
+    return np.concatenate(out, axis=0)
 
 
 def forecast_timesfm3_diagonal(

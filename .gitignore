@@ -224,6 +224,7 @@ experiments/*/outputs/path_cells/
 experiments/*/outputs/global_direction_cells/
 experiments/*/outputs/readout_cells/
 experiments/*/outputs/cross_a_cells/
+experiments/*/outputs/mediation_cells/
 
 # Raw experiment data (downloaded, never committed)
 experiments/*/data/

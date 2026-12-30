@@ -16,11 +16,13 @@ neuron searches did not identify a sufficient local circuit; Timestral neuron 12
 has only a small selective contribution. The single-rectifier search is stopped.
 Local Jacobian decomposition shows that tail-null components retain most pooled-vector
 rescue in both flagship models; this is first-order local geometry, not a global null
-space or direct linear output write. TimesFM cross-`A` patching finds mixed
-previous-token OV and current-residual content transfer, with no donor-specific QK
-transfer under repeated `A/B`; it does not identify pure identity, pure copying, or
-prefix-dependent QK gating. Remaining work is reproducibility, final narrative wording,
-and paper/blog freeze.
+space or direct linear output write. TimesFM cross-`A` patching establishes
+previous-token OV and current-residual channel writability, not their natural-forward
+contributions. Same-`A` QK/OV mediation partly transfers actual-anti rescue but largely
+bypasses the local node under common-vector injection. Thus direct vector remediation
+is not a replay of natural prefix circuitry, and no unique local switch is identified.
+The recommended early-experiment closure is complete. Remaining work is
+reproducibility, final narrative wording, and paper/blog freeze.
 
 Core thesis lives in [`docs/README.md`](../docs/README.md): **Surface
 Approximators, Not Dynamical Reasoners**. The main comparison is
@@ -46,10 +48,12 @@ real-clock ECG arms whose sample counts follow the estimated beat interval.
 - **Exp 00** (`experiments/00_copy_bands/`): pure-tone copy-band paradox;
   Timestral copy median `0.117` / worst `b=15` `0.98` vs rotation `0.0014`;
   `ci-proto` `0.0030` vs `0.0057`.
-- **Exp 01** (`experiments/01_single_token/`): diagonal-only attention masking
-  leaves copy bands largely intact (median `R²=0.968/0.967`) while degrading
-  rotation bands about 84× per-band median; `ci-proto` copy error decays with
-  `L`. Causal `asinh` normalization leakage remains a working hypothesis.
+- **Exp 01** (`experiments/01_single_token/`): the original diagonal mask leaves
+  copy bands largely intact but also changes forecast-query self/context mixing.
+  Fixed-final-frame × forecast-self controls close this confound: no-self
+  L16/L1/diag copy forecasts match to `1.43e-6`, while rotation median NMSE is
+  `0.00163` for L16 versus `0.86828` for L1/diag. Forecast self provides a strong
+  single-patch continuation channel; `ci-proto` copy error decays with `L`.
 - **Exp 02** (`experiments/02_double_dissociation/`): `K=1..32` OOV motif
   dissociation across `smooth`, detrended `walk`, and `white`; fixed-96-patch
   Control A gives `ci-proto` `0.036 → 0.990`, while Timestral changes from
